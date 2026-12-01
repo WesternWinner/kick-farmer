@@ -1,0 +1,70 @@
+# Builds the Mac and Windows apps and publishes them on the Releases page.
+# Runs when a version tag like v1.2.0 is pushed (or by hand from the Actions tab).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            asset: KickFarmer-Mac-AppleSilicon.zip
+          - os: macos-15-intel
+            asset: KickFarmer-Mac-Intel.zip
+          - os: windows-latest
+            asset: KickFarmer-Windows.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -r requirements-app.txt
+      - name: Test
+        run: python -m unittest -v
+      - name: Build
+        run: pyinstaller kickfarmer.spec --noconfirm
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          codesign -s - --force --deep "dist/Kick Farmer.app"
+          ditto -c -k --keepParent "dist/Kick Farmer.app" "${{ matrix.asset }}"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist/Kick Farmer" -DestinationPath "${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: KickFarmer-*.zip
+          generate_release_notes: true
+          body: |
+            **Download the one for your computer:**
+            - **Mac with Apple silicon (M1 or newer):** KickFarmer-Mac-AppleSilicon.zip
+            - **Older Intel Mac:** KickFarmer-Mac-Intel.zip
+            - **Windows 10 or 11:** KickFarmer-Windows.zip
+
+            Not sure which Mac you have? Apple menu → About This Mac: "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel.
+            First time? See the install guide in the README.

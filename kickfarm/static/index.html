@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kick Farmer</title>
+<style>
+:root{
+  --bg:#0d0f10;--panel:#15181a;--panel2:#1c2023;--line:#2a2f33;--text:#e9eef0;--muted:#8d979c;
+  --accent:#4ade80;--accent-ink:#06210f;--warn:#fbbf24;--bad:#f87171;--info:#60a5fa;
+  --r:12px;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --common:#9ca3af;--uncommon:#4ade80;--rare:#60a5fa;--epic:#c084fc;--legendary:#fbbf24;--mythic:#f472b6;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
+a{color:var(--accent)}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:6px 12px}
+button:hover{border-color:#3b4248}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+button.ghost{background:transparent}
+button:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=search],textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 20px;background:rgba(13,15,16,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line)}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill.farming .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.pill.watching .dot{background:var(--info)}
+.pill.paused .dot,.pill.idle .dot{background:var(--warn)}
+.pill.login_required .dot{background:var(--bad)}
+.spacer{flex:1}
+.user{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.user img{width:26px;height:26px;border-radius:50%}
+main{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
+.grid{display:grid;grid-template-columns:1.25fr 1fr 1.15fr;gap:14px}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.card h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 .right{margin-left:auto;text-transform:none;letter-spacing:0}
+.big{font-size:22px;font-weight:700}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.row{display:flex;align-items:center;gap:10px}
+.bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .6s}
+.bar.thin{height:5px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:16px}
+.stat span{font-size:11px;color:var(--muted)}
+.now{display:flex;gap:12px}
+.now img.thumb{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--panel2);flex:none}
+@media (max-width:520px){.now{flex-direction:column}.now img.thumb{width:100%}}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ok{color:var(--accent);border-color:rgba(74,222,128,.35)}
+.tag.warn{color:var(--warn);border-color:rgba(251,191,36,.35)}
+.tag.bad{color:var(--bad);border-color:rgba(248,113,113,.35)}
+.ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--panel2) 0);display:grid;place-items:center;flex:none}
+.ring>div{width:74px;height:74px;border-radius:50%;background:var(--panel);display:grid;place-items:center;text-align:center;line-height:1.1}
+.tabs{display:flex;gap:4px;margin:22px 0 12px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:none;border-bottom:2px solid transparent;border-radius:0;padding:10px 14px;color:var(--muted);font-weight:600;white-space:nowrap}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.tabs .count{font-size:11px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:4px}
+.camp{display:grid;grid-template-columns:28px 56px 1fr auto;gap:12px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin-bottom:10px}
+.camp.target{border-color:rgba(74,222,128,.6);box-shadow:0 0 0 1px rgba(74,222,128,.25) inset}
+.camp.off{opacity:.55}
+.camp.drag{opacity:.4}
+.camp.over{border-top:2px solid var(--accent)}
+.handle{cursor:grab;color:var(--muted);text-align:center;user-select:none;font-weight:700}
+.handle .num{display:block;font-size:16px;color:var(--text)}
+.camp img.game{width:56px;height:74px;object-fit:cover;border-radius:6px;background:var(--panel2)}
+.camp .title{font-weight:650;font-size:15px}
+.rewards{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.rw{display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:220px}
+.rw img{width:36px;height:36px;object-fit:contain;border-radius:4px;flex:none;background:#0003}
+.rw .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw.claimed{border-color:rgba(74,222,128,.35)}
+.ctrls{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+@media (max-width:620px){
+  main{padding:14px 12px 48px}
+  .camp{grid-template-columns:24px 1fr auto;gap:10px;padding:12px}
+  .camp img.game{display:none}
+  .rw{width:100%}
+  header{padding:10px 12px}
+}
+.switch{position:relative;width:38px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:var(--panel2);border:1px solid var(--line);border-radius:99px;transition:.2s}
+.switch span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:var(--muted);border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span:before{transform:translateX(16px);background:var(--accent-ink)}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.item .img{aspect-ratio:1;border-radius:8px;background:var(--panel2);display:grid;place-items:center;overflow:hidden}
+.item .img img{width:100%;height:100%;object-fit:contain}
+.item.missing{opacity:.38}
+.item.missing .img img{filter:grayscale(1)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--muted)}
+.seg button.on{background:var(--panel2);color:var(--text)}
+.completion{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.item .nm{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .rar{font-size:11px;text-transform:capitalize}
+.section{margin:18px 0 8px;display:flex;align-items:baseline;gap:10px}
+.section h4{margin:0;font-size:15px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters input{max-width:260px}
+.log{font-family:var(--mono);font-size:12px}
+.log div{padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:12px}
+.log .t{color:var(--muted);flex:none;width:130px}
+.log .success{color:var(--accent)}
+.log .warn{color:var(--warn)}
+.empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:var(--r)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;place-items:center;z-index:20;padding:16px}
+.overlay.show{display:grid}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:460px;width:100%}
+.modal h2{margin:0 0 6px}
+.modal ol{padding-left:18px;color:var(--muted);font-size:13px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+svg text{fill:var(--muted);font-size:10px;font-family:var(--font)}
+.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;display:none;z-index:30}
+details summary{cursor:pointer;color:var(--muted);font-size:12px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;overflow:auto;background:var(--panel2);padding:8px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>Kick Farmer</div>
+  <span id="status" class="pill"><span class="dot"></span><span>Starting…</span></span>
+  <div class="spacer"></div>
+  <div class="user" id="user"></div>
+  <button id="pauseBtn" class="ghost">Pause</button>
+  <button id="refreshBtn" class="ghost" title="Refresh progress, campaigns and inventory now">Refresh</button>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card" id="nowCard"><h3>Now watching</h3><div id="now"></div></section>
+    <section class="card"><h3>Daily reward <span class="right small" id="streak"></span></h3><div id="daily"></div></section>
+    <section class="card"><h3>Viewer level <span class="right"><select id="xpRange"><option value="86400">24h</option><option value="604800">7d</option></select></span></h3><div id="xp"></div></section>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="campaigns" class="on">Drop campaigns <span class="count" id="cCount"></span></button>
+    <button data-tab="rewards">Rewards</button>
+    <button data-tab="collectibles">Collectibles</button>
+    <button data-tab="activity">Activity</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <section id="tab-campaigns">
+    <p class="muted small" style="margin-top:0">Kick splits drop time across streams you watch at once, so the farmer watches <b>one</b> stream and works down this list in order. Drag to reorder (or use the arrows); the switch excludes a campaign. Higher campaigns take over as soon as one of their streams goes live.</p>
+    <div id="campaigns"></div>
+  </section>
+  <section id="tab-rewards" hidden><div id="rewards"></div></section>
+  <section id="tab-collectibles" hidden><div id="collectibles"></div></section>
+  <section id="tab-activity" hidden><div class="log" id="log"></div></section>
+  <section id="tab-settings" hidden><div id="settings"></div></section>
+</main>
+
+<div class="overlay" id="loginOverlay">
+  <div class="modal">
+    <h2>Sign in to Kick</h2>
+    <p class="muted">The farmer needs your Kick session. Your password never goes through this tool.</p>
+    <button class="primary" id="browserLogin" style="width:100%;padding:10px">Open a browser window to sign in</button>
+    <p class="small muted" id="loginMsg" style="min-height:1.4em"></p>
+    <details>
+      <summary>Or paste your session token</summary>
+      <ol>
+        <li>Open kick.com signed in, press F12 (⌥⌘I on Mac).</li>
+        <li>Application → Cookies → https://kick.com → <code>session_token</code>.</li>
+        <li>Copy its value and paste it here.</li>
+      </ol>
+      <div class="row"><input type="text" id="tokenInput" placeholder="session_token value" autocomplete="off"><button id="tokenSave">Save</button></div>
+    </details>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CDN = "https://ext.cdn.kick.com/";
+const img = u => !u ? "" : /^https?:/.test(u) ? u : CDN + String(u).replace(/^\//, "");
+let S = null, INV = null, tab = "campaigns", dragId = null;
+
+function dur(sec) {
+  if (sec == null || !isFinite(sec)) return "—";
+  sec = Math.max(0, Math.round(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${sec}s`;
+}
+const mins = m => dur(m * 60);
+const ago = ts => dur(Date.now() / 1000 - ts) + " ago";
+const n = x => x == null ? "—" : Number(x).toLocaleString();
+
+async function post(url, body) {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  return r.json().catch(() => ({}));
+}
+
+async function load() {
+  try {
+    S = await (await fetch("/api/state")).json();
+    render();
+  } catch (e) { $("#status").lastElementChild.textContent = "Dashboard offline"; }
+}
+
+const STATUS = {farming: "Farming drops", watching: "Watching for XP", idle: "Idle – nothing live", paused: "Paused",
+  login_required: "Sign-in needed", starting: "Starting…"};
+
+// Replace a section's HTML only when it changed, so images don't reload/flash on every poll.
+function put(el, html) {
+  if (el && el._html !== html) { el._html = html; el.innerHTML = html; }
+}
+
+function render() {
+  const st = $("#status"); st.className = "pill " + S.status; st.lastElementChild.textContent = STATUS[S.status] || S.status;
+  put($("#user"), S.user ? `${S.user.avatar ? `<img src="${esc(S.user.avatar)}" alt="">` : ""}<span>${esc(S.user.username)}</span>` : "");
+  $("#pauseBtn").textContent = S.paused ? "Resume" : "Pause";
+  $("#loginOverlay").classList.toggle("show", S.status === "login_required");
+  const L = S.login || {};
+  $("#loginMsg").textContent = L.state === "waiting" ? `A ${L.browser || "browser"} window opened — sign in there; this closes by itself.` : L.state === "error" ? L.error : "";
+  renderNow(); renderDaily(); renderXP();
+  const farmable = S.campaigns.filter(c => c.farmable).length;
+  $("#cCount").textContent = `${farmable}/${S.campaigns.length}`;
+  if (tab === "campaigns" && !dragId) renderCampaigns();
+  if (tab === "activity") renderLog();
+  if (tab === "settings" && !document.activeElement?.closest?.("#settings")) renderSettings();
+}
+
+function renderNow() {
+  const t = S.target, w = S.watch;
+  if (!t) {
+    const msg = S.status === "paused" ? "Paused." : S.status === "login_required" ? "Waiting for sign-in." :
+      "No stream right now. The farmer checks again every minute.";
+    put($("#now"), `<p class="muted">${msg}</p>`); return;
+  }
+  const next = w && w.last_event ? Math.max(0, S.interval - (S.now - w.last_event)) : null;
+  put($("#now"), `
+    <div class="now">
+      <img class="thumb" src="${esc(t.thumb || "")}" alt="" onerror="this.style.visibility='hidden'">
+      <div style="min-width:0">
+        <div class="big"><a href="https://kick.com/${esc(t.slug)}" target="_blank" rel="noopener">${esc(t.slug)}</a></div>
+        <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title || "")}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+          <span class="tag">${esc(t.category)}</span>
+          ${t.campaign ? `<span class="tag ok">${esc(t.campaign)}</span>` : `<span class="tag">XP + daily only</span>`}
+          <span class="tag ${w && w.connected ? "ok" : "warn"}">${w && w.connected ? "connected" : "connecting…"}</span>
+        </div>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${dur(S.now - t.since)}</b><span>on this stream</span></div>
+      <div class="stat"><b>${w ? w.events_sent : 0}</b><span>watch pings sent</span></div>
+      <div class="stat"><b>${next == null ? "—" : dur(next)}</b><span>next ping</span></div>
+    </div>
+    <div class="row" style="margin-top:12px"><span class="small muted" style="flex:1">${esc(t.reason)}</span>
+      <button id="switchBtn" title="Skip this stream for 30 minutes">Switch stream</button></div>`);
+  $("#switchBtn").onclick = () => post("/api/action", {action: "switch"}).then(load);
+}
+
+function renderDaily() {
+  const d = S.daily;
+  if (S.streak && typeof S.streak === "object") {
+    const s = S.streak.current_streak ?? S.streak.streak ?? S.streak.count ?? S.streak.days;
+    $("#streak").textContent = s != null ? `🔥 ${s}-day streak` : "";
+  }
+  if (!d) { put($("#daily"), `<p class="muted">No daily challenge reported yet.</p>`); return; }
+  const c = d.condition || {}, p = Math.min(100, (c.progress || 0) / (c.threshold || 60) * 100);
+  const claimed = (d.status || "").toLowerCase() === "claimed";
+  const reset = d.window?.ends_at ? (Date.parse(d.window.ends_at) / 1000 - S.now) : null;
+  const others = (S.challenges || []).filter(x => x !== d && x.id !== d.id);
+  const lastWin = d.winner ? {name: nameFromUrl(d.winner.card_url || d.winner.thumbnail_url, "prize"), rarity: d.winner.rarity, image: d.winner.thumbnail_url}
+    : (S.wins || []).find(w => w.kind === "daily");
+  put($("#daily"), `
+    <div class="row" style="gap:16px">
+      <div class="ring" style="--p:${p}"><div><b style="font-size:18px">${c.progress || 0}</b><span class="small muted">/ ${c.threshold || 60} min</span></div></div>
+      <div>
+        <div style="font-weight:650">${esc(d.name || "Daily Reward")}</div>
+        <div class="small ${claimed ? "" : "muted"}" style="${claimed ? "color:var(--accent)" : ""}">${claimed ? "Claimed today ✓" : p >= 100 ? "Ready — claiming…" : `${(c.threshold || 60) - (c.progress || 0)} min to go`}</div>
+        <div class="small muted">Resets in ${dur(reset)}</div>
+        ${lastWin ? `<div class="row small" style="margin-top:6px;gap:6px">${lastWin.image ? `<img src="${esc(lastWin.image)}" alt="" style="width:24px;height:24px;object-fit:contain">` : ""}<span>${claimed ? "Won" : "Last prize"}: ${lastWin.rarity ? `<span style="color:var(--${esc(lastWin.rarity)});text-transform:capitalize">${esc(lastWin.rarity)}</span> ` : ""}<b>${esc(lastWin.name)}</b></span></div>` : ""}
+      </div>
+    </div>
+    ${others.length ? `<div style="margin-top:12px">${others.map(o => {
+      const oc = o.condition || {}; const op = Math.min(100, (oc.progress || 0) / (oc.threshold || 1) * 100);
+      return `<div class="small" style="margin-top:6px"><div class="row"><span style="flex:1">${esc(o.name)}</span><span class="muted">${oc.progress || 0}/${oc.threshold || "?"} · ${esc(o.status)}</span></div><div class="bar thin"><i style="width:${op}%"></i></div></div>`;
+    }).join("")}</div>` : ""}`);
+}
+
+function renderXP() {
+  const x = S.xp || {};
+  if (x.level == null) { put($("#xp"), `<p class="muted">Waiting for the first level reading…</p>`); return; }
+  const inLevel = (x.progress_xp || 0) + (x.xp_to_next || 0), p = inLevel ? x.progress_xp / inLevel * 100 : 0;
+  put($("#xp"), `
+    <div class="row"><div class="big">Level ${x.level}</div><span class="muted small" style="margin-left:auto">${n(x.total_xp)} XP total</span></div>
+    <div class="bar" style="margin:8px 0 4px"><i style="width:${p}%"></i></div>
+    <div class="row small muted"><span>${n(x.progress_xp)} / ${n(inLevel)}</span><span style="margin-left:auto">${n(x.xp_to_next)} XP to level ${x.level + 1}</span></div>
+    <div class="stats">
+      <div class="stat"><b>${x.rate_1h != null ? Math.round(x.rate_1h) : x.rate_24h != null ? Math.round(x.rate_24h) : "—"}</b><span>XP / hour</span></div>
+      <div class="stat"><b>${n(x.today)}</b><span>XP today</span></div>
+      <div class="stat"><b>${dur(x.eta_next_s)}</b><span>to next level</span></div>
+    </div>
+    <div id="xpChart" style="margin-top:10px"></div>`);
+  drawChart();
+}
+
+function drawChart() {
+  const range = +$("#xpRange").value, pts = (S.xp_series || []).filter(p => p[0] >= S.now - range);
+  const el = $("#xpChart"); if (!el) return;
+  if (pts.length < 2) { put(el, `<p class="small muted">The XP chart fills in as the farmer runs (one reading every 5 min).</p>`); return; }
+  const W = 360, H = 90, pl = 4, pr = 4, pt = 6, pb = 16;
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], v0 = pts[0][1], v1 = Math.max(pts[pts.length - 1][1], v0 + 1);
+  const X = t => pl + (t - t0) / Math.max(1, t1 - t0) * (W - pl - pr), Y = v => pt + (1 - (v - v0) / (v1 - v0)) * (H - pt - pb);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  const fmt = ts => { const d = new Date(ts * 1000); return range > 86400 ? d.toLocaleDateString([], {weekday: "short"}) : d.toLocaleTimeString([], {hour: "numeric"}); };
+  put(el, `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Total XP over time">
+    <path d="${line}L${X(t1)},${H - pb}L${X(t0)},${H - pb}Z" fill="var(--accent)" opacity=".12"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <text x="${pl}" y="${H - 3}">${fmt(t0)}</text><text x="${W - pr}" y="${H - 3}" text-anchor="end">${fmt(t1)}</text>
+    <text x="${W - pr}" y="${pt + 8}" text-anchor="end">+${n(pts[pts.length - 1][1] - v0)} XP</text>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="xpHit"/></svg>`);
+  const tip = $("#tip"), svg = el.querySelector("svg");
+  $("#xpHit").onmousemove = e => {
+    const r = svg.getBoundingClientRect(), t = t0 + (e.clientX - r.left) / r.width * (t1 - t0);
+    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 28 + "px";
+    tip.textContent = `${new Date(best[0] * 1000).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})} · ${n(best[1])} XP`;
+  };
+  $("#xpHit").onmouseleave = () => tip.style.display = "none";
+}
+$("#xpRange").onchange = drawChart;
+
+function renderCampaigns() {
+  const el = $("#campaigns");
+  if (!S.campaigns.length) { put(el, `<div class="empty">No active drop campaigns right now. The list refreshes every 15 minutes.</div>`); return; }
+  put(el, S.campaigns.map((c, i) => {
+    const total = Math.max(...c.rewards.map(r => r.required), 1), p = Math.min(100, c.units / total * 100);
+    const tags = [];
+    if (c.active_target) tags.push(`<span class="tag ok">● farming now</span>`);
+    if (c.cooldown_until) tags.push(`<span class="tag bad" title="No progress on two streams in a row">not crediting · retry in ${dur(c.cooldown_until - S.now)}</span>`);
+    if (c.complete) tags.push(`<span class="tag ok">all claimed</span>`);
+    else if (!c.started) tags.push(`<span class="tag">starts in ${dur(c.starts_at - S.now)}</span>`);
+    if (c.connect_url && c.linked === false) tags.push(`<a class="tag warn" href="${esc(c.connect_url)}" target="_blank" rel="noopener">link game account ↗</a>`);
+    else if (c.connect_url && c.linked == null) tags.push(`<a class="tag" href="${esc(c.connect_url)}" target="_blank" rel="noopener">needs linked account ↗</a>`);
+    if (c.channels.length) tags.push(`<span class="tag" title="${esc(c.channels.join(", "))}">${c.channels.length} channel${c.channels.length > 1 ? "s" : ""} only</span>`);
+    return `<div class="camp ${c.active_target ? "target" : ""} ${c.disabled ? "off" : ""}" draggable="true" data-id="${esc(c.id)}">
+      <div class="handle" title="Drag to reorder"><span class="num">${i + 1}</span>⋮⋮</div>
+      <img class="game" src="${esc(c.category.image || "")}" alt="" onerror="this.style.visibility='hidden'">
+      <div style="min-width:0">
+        <div class="title">${esc(c.name)}</div>
+        <div class="small muted">${esc(c.category.name)}${c.org ? " · " + esc(c.org) : ""} · ends in ${dur(c.ends_at - S.now)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${tags.join("")}</div>
+        <div class="row" style="margin-top:10px"><div class="bar" style="flex:1"><i style="width:${p}%"></i></div>
+          <span class="small muted">${mins(c.units)} / ${mins(total)}${c.remaining > 0 && !c.complete ? ` · ${mins(c.remaining)} left` : ""}</span></div>
+        <div class="rewards">${c.rewards.map(r => `<div class="rw ${r.claimed ? "claimed" : ""}">
+          <img src="${esc(r.image || "")}" alt="" onerror="this.style.visibility='hidden'">
+          <div style="min-width:0;flex:1"><div class="n" title="${esc(r.name)}">${esc(r.name)}</div>
+            <div class="small muted">${r.claimed ? `<span style="color:var(--accent)">claimed ✓</span>` : r.claimable ? "claimable" : mins(r.required)}</div>
+            ${r.claimed ? "" : `<div class="bar thin"><i style="width:${r.progress * 100}%"></i></div>`}</div></div>`).join("")}</div>
+      </div>
+      <div class="ctrls">
+        <label class="switch" title="Farm this campaign"><input type="checkbox" data-toggle="${esc(c.id)}" ${c.disabled ? "" : "checked"}><span></span></label>
+        <div><button class="ghost" data-move="-1" data-id="${esc(c.id)}" title="Higher priority">↑</button><button class="ghost" data-move="1" data-id="${esc(c.id)}" title="Lower priority">↓</button></div>
+      </div></div>`;
+  }).join(""));
+  el.querySelectorAll("[data-toggle]").forEach(cb => cb.onchange = () => {
+    const dis = new Set(S.settings.disabled); cb.checked ? dis.delete(cb.dataset.toggle) : dis.add(cb.dataset.toggle);
+    saveSettings({disabled: [...dis]});
+  });
+  el.querySelectorAll("[data-move]").forEach(b => b.onclick = () => {
+    const ids = S.campaigns.map(c => c.id), i = ids.indexOf(b.dataset.id), j = i + +b.dataset.move;
+    if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; savePriority(ids);
+  });
+  el.querySelectorAll(".camp").forEach(row => {
+    row.ondragstart = e => { dragId = row.dataset.id; row.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; };
+    row.ondragend = () => { dragId = null; el.querySelectorAll(".drag, .over").forEach(r => r.classList.remove("drag", "over")); };
+    row.ondragover = e => { e.preventDefault(); row.classList.add("over"); };
+    row.ondragleave = () => row.classList.remove("over");
+    row.ondrop = e => {
+      e.preventDefault(); const ids = S.campaigns.map(c => c.id).filter(id => id !== dragId);
+      ids.splice(ids.indexOf(row.dataset.id), 0, dragId); dragId = null; savePriority(ids);
+    };
+  });
+}
+function savePriority(ids) {
+  S.campaigns.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); renderCampaigns();
+  saveSettings({priority: ids});
+}
+async function saveSettings(patch) { S.settings = await post("/api/settings", patch); load(); }
+
+function normItems(data) {
+  // Kick's inventory payloads vary; collect every object that looks like an item.
+  const out = [];
+  const walk = (v, group) => {
+    if (Array.isArray(v)) { v.forEach(x => walk(x, group)); return; }
+    if (!v || typeof v !== "object") return;
+    const im = v.thumbnail_url || v.card_url || v.image_url || v.image || v.icon_url || v.asset_url || v.reward?.image_url || v.collectible?.image_url || v.media?.url;
+    const name = v.display_label || v.name || v.title || v.label || v.reward?.name || v.collectible?.name || nameFromUrl(im, v.type);
+    if (name && (im || v.type || v.rarity)) {
+      out.push({name, image: typeof im === "string" ? img(im) : "", rarity: (v.rarity || v.reward?.rarity || "").toLowerCase(),
+        type: v.type || v.kind || v.reward_type || group || "", source: v.source_label || v.source || v.campaign_name || "",
+        date: v.created_at || v.claimed_at || v.unlocked_at || "", equipped: !!(v.equipped || v.is_equipped),
+        owned: v.owned !== false});
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) if (x && typeof x === "object") walk(x, Array.isArray(x) ? k : group);
+  };
+  walk(data, "");
+  return out;
+}
+// Collectibles carry no name; Kick's card file names do: "Aloo_Uncommon_card_<hash>.png" -> "Aloo".
+function nameFromUrl(u, type) {
+  if (typeof u !== "string") return "";
+  const f = decodeURIComponent(u.split("/").pop().replace(/\.[a-z0-9]+$/i, ""));
+  const m = f.match(/^(.+?)_(common|uncommon|rare|epic|legendary|mythic)_card/i);
+  if (m) return m[1].replace(/_/g, " ");
+  return /^[0-9a-f-]{20,}$/i.test(f) || /^[0-9a-z]{20,}(-[0-9a-z]+)*$/.test(f) ? String(type || "item").replace(/_/g, " ") : f.replace(/_/g, " ");
+}
+const RAR = ["mythic", "legendary", "epic", "rare", "uncommon", "common"];
+const itemCard = it => `<div class="item ${it.owned === false ? "missing" : ""}" title="${esc(it.name)}${it.owned === false ? " (not owned)" : ""}">
+  <div class="img">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy">` : `<span class="muted small">${esc(it.type || "item")}</span>`}</div>
+  <div class="nm">${esc(it.name)}</div>
+  <div class="row" style="gap:6px">${it.rarity ? `<span class="rar" style="color:var(--${RAR.includes(it.rarity) ? it.rarity : "common"})">${esc(it.rarity)}</span>` : ""}${it.type ? `<span class="small muted">${esc(String(it.type).replace(/_/g, " "))}</span>` : ""}</div>
+  ${it.source ? `<div class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.source)}</div>` : ""}</div>`;
+
+async function loadInv(fresh) {
+  const box = tab === "rewards" ? $("#rewards") : $("#collectibles");
+  if (!INV || fresh) put(box, `<p class="muted">Loading inventory…</p>`);
+  const r = await fetch("/api/inventory" + (fresh ? "?fresh=1" : ""));
+  INV = await r.json();
+  if (INV.error) { put(box, `<div class="empty">${esc(INV.error)}</div>`); return; }
+  tab === "rewards" ? renderRewards() : renderCollectibles();
+}
+
+function renderRewards() {
+  const wins = S.wins || [], drops = INV.claimed_drops || [], kick = normItems(INV.rewards), boxed = normItems(INV.boxed);
+  const byGame = {}; drops.forEach(d => (byGame[d.game || "Other"] ||= []).push(d));
+  put($("#rewards"), `
+    <div class="section"><h4>Won by the farmer</h4><span class="muted small">${wins.length}</span></div>
+    ${wins.length ? `<div class="items">${wins.map(w => itemCard({name: w.name, image: img(w.image), rarity: (w.rarity || "").toLowerCase(), type: w.kind, source: `${w.source || ""} · ${ago(w.ts)}`})).join("")}</div>` : `<div class="empty">Nothing yet — claimed drops and daily prizes show up here.</div>`}
+    ${boxed.length ? `<div class="section"><h4>Unopened</h4><span class="muted small">${boxed.length}</span></div><div class="items">${boxed.map(itemCard).join("")}</div>` : ""}
+    <div class="section"><h4>Claimed drops</h4><span class="muted small">${drops.length} · redeem in-game where a campaign needs a linked account</span></div>
+    ${drops.length ? Object.entries(byGame).map(([g, list]) => `<div class="small muted" style="margin:10px 0 6px;font-weight:600">${esc(g)}</div><div class="items">${list.map(d => itemCard({name: d.name, image: d.image, type: "drop", source: d.campaign})).join("")}</div>`).join("") : `<div class="empty">No claimed drops in current campaigns.</div>`}
+    <div class="section"><h4>Kick rewards</h4><span class="muted small">${INV.rewards_error ? "unavailable (" + esc(INV.rewards_error) + ")" : kick.length}</span></div>
+    ${kick.length ? `<div class="items">${kick.map(itemCard).join("")}</div>` : `<div class="empty">No items reported by Kick's rewards endpoint.</div>`}
+    <details style="margin-top:16px"><summary>Raw rewards data</summary><pre>${esc(JSON.stringify(INV.rewards, null, 1))}</pre></details>`);
+}
+
+let colFilter = {q: "", type: "", rarity: "", own: "owned"};
+function renderCollectibles() {
+  const all = normItems(INV.collectibles);
+  const types = [...new Set(all.map(i => i.type).filter(Boolean))], rars = RAR.filter(r => all.some(i => i.rarity === r));
+  const list = all.filter(i => (!colFilter.q || i.name.toLowerCase().includes(colFilter.q)) && (!colFilter.type || i.type === colFilter.type) && (!colFilter.rarity || i.rarity === colFilter.rarity)
+      && (colFilter.own === "all" || (colFilter.own === "owned") === i.owned))
+    .sort((a, b) => RAR.indexOf(a.rarity) - RAR.indexOf(b.rarity) || a.name.localeCompare(b.name));
+  const owned = all.filter(i => i.owned).length;
+  const comp = rars.map(r => { const t = all.filter(i => i.rarity === r), o = t.filter(i => i.owned).length; return [r, o, t.length]; });
+  put($("#collectibles"), `
+    <div class="completion">
+      <div class="stat"><b>${owned} / ${all.length}</b><span>collected · ${all.length ? Math.round(owned / all.length * 100) : 0}%</span><div class="bar thin" style="margin-top:6px"><i style="width:${all.length ? owned / all.length * 100 : 0}%"></i></div></div>
+      ${comp.map(([r, o, t]) => `<div class="stat"><b style="color:var(--${r})">${o} / ${t}</b><span style="text-transform:capitalize">${r}</span><div class="bar thin" style="margin-top:6px"><i style="width:${o / t * 100}%;background:var(--${r})"></i></div></div>`).join("")}
+    </div>
+    <div class="filters">
+      <div class="seg">${[["owned", "Owned"], ["missing", "Missing"], ["all", "All"]].map(([k, l]) => `<button data-own="${k}" class="${colFilter.own === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <input type="search" id="cq" placeholder="Search ${all.length} collectibles" value="${esc(colFilter.q)}">
+      <select id="ct"><option value="">All types</option>${types.map(t => `<option ${t === colFilter.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      <select id="cr"><option value="">All rarities</option>${rars.map(t => `<option ${t === colFilter.rarity ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      <span class="small muted" style="align-self:center">${list.length} shown</span>
+    </div>
+    ${INV.collectibles_error ? `<div class="empty">Collectibles unavailable (${esc(INV.collectibles_error)}).</div>` : list.length ? `<div class="items">${list.map(itemCard).join("")}</div>` : `<div class="empty">No collectibles match.</div>`}
+    <details style="margin-top:16px"><summary>Raw collectibles data</summary><pre>${esc(JSON.stringify(INV.collectibles, null, 1))}</pre></details>`);
+  $("#cq").oninput = e => { colFilter.q = e.target.value.toLowerCase(); renderCollectibles(); $("#cq").focus(); $("#cq").setSelectionRange(99, 99); };
+  $("#ct").onchange = e => { colFilter.type = e.target.value; renderCollectibles(); };
+  $("#cr").onchange = e => { colFilter.rarity = e.target.value; renderCollectibles(); };
+  document.querySelectorAll("[data-own]").forEach(b => b.onclick = () => { colFilter.own = b.dataset.own; renderCollectibles(); });
+}
+
+function renderLog() {
+  put($("#log"), S.events.length ? S.events.map(e => `<div><span class="t">${new Date(e.ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}</span><span class="${e.level}">${esc(e.msg)}</span></div>`).join("") : `<div class="empty">No activity yet.</div>`);
+}
+
+function renderSettings() {
+  const s = S.settings, row = (k, label, help) => `<div class="kv"><div><div>${label}</div><div class="small muted">${help}</div></div>
+    <label class="switch"><input type="checkbox" data-set="${k}" ${s[k] ? "checked" : ""}><span></span></label></div>`;
+  const blocked = Object.entries(S.blocked || {});
+  put($("#settings"), `<div class="card">
+    ${row("auto_claim", "Auto-claim", "Claim finished drops and spin the daily reward chest automatically.")}
+    ${row("auto_unbox", "Auto-open rewards", "Open won rewards so they land in your collectibles.")}
+    ${row("idle_watch", "Watch when no drops are live", "Keeps earning XP and daily-reward minutes between campaigns.")}
+    ${row("skip_unlinked", "Skip campaigns needing an unlinked game account", "Their drops can't be redeemed until you link the account.")}
+    <div class="kv" style="grid-template-columns:1fr"><div><div>Preferred channels for idle watching</div><div class="small muted">Comma-separated slugs, used before your followed channels.</div></div>
+      <div class="row"><input type="text" id="idleCh" value="${esc((s.idle_channels || []).join(", "))}"><button id="idleSave">Save</button></div></div>
+    <div class="kv" style="grid-template-columns:1fr"><div><div>Skipped streams</div><div class="small muted">Streams that stopped giving progress are skipped for 2 hours.</div></div>
+      <div>${blocked.length ? blocked.map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)} · ${dur(v - S.now)} <a href="#" data-unblock="${esc(k)}">✕</a></span>`).join("") : `<span class="small muted">None</span>`}</div></div>
+    <div class="kv"><div><div>Account</div><div class="small muted">${S.user ? "Signed in as " + esc(S.user.username) : "Not signed in"}</div></div><button id="logoutBtn">Sign out</button></div>
+  </div>`);
+  $("#settings").querySelectorAll("[data-set]").forEach(cb => cb.onchange = () => saveSettings({[cb.dataset.set]: cb.checked}));
+  $("#idleSave").onclick = () => saveSettings({idle_channels: $("#idleCh").value.split(/[\s,]+/).map(x => x.trim().toLowerCase()).filter(Boolean)});
+  $("#settings").querySelectorAll("[data-unblock]").forEach(a => a.onclick = e => { e.preventDefault(); post("/api/action", {action: "unblock", slug: a.dataset.unblock}).then(load); });
+  $("#logoutBtn").onclick = () => confirm("Sign out of Kick? You can then sign in with the same or a different account.") && post("/api/action", {action: "logout"}).then(load);
+}
+
+$("#tabs").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.tab;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main > section[id^=tab-]").forEach(s => s.hidden = s.id !== "tab-" + tab);
+  if (tab === "rewards" || tab === "collectibles") loadInv(false); else render();
+};
+$("#pauseBtn").onclick = () => post("/api/action", {action: S.paused ? "resume" : "pause"}).then(load);
+$("#refreshBtn").onclick = () => { post("/api/action", {action: "refresh"}).then(load); if (tab === "rewards" || tab === "collectibles") loadInv(true); };
+$("#browserLogin").onclick = () => post("/api/login/browser").then(load);
+$("#tokenSave").onclick = async () => {
+  const r = await post("/api/login/token", {token: $("#tokenInput").value});
+  $("#loginMsg").textContent = r.ok ? `Signed in as ${r.username}` : (r.error || "Failed");
+  if (r.ok) $("#tokenInput").value = ""; load();
+};
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

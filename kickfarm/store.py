@@ -1,0 +1,99 @@
+"""Files under ./data: settings, session token (0600), XP history, claim records."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any, Dict, List
+
+DATA = Path(os.environ.get("KICKFARM_DATA", Path(__file__).resolve().parent.parent / "data"))
+
+DEFAULT_SETTINGS: Dict[str, Any] = {
+    "priority": [],          # campaign ids, highest first
+    "disabled": [],          # campaign ids never farmed
+    "skip_unlinked": False,  # skip campaigns whose game account isn't linked
+    "idle_watch": True,      # with no drop to farm, keep watching for XP + daily reward
+    "idle_channels": [],     # preferred channels for idle watching (else followed, else top)
+    "auto_claim": True,      # claim finished drops and the daily chest
+    "auto_unbox": True,      # open won rewards so they show up in your inventory
+    "port": 8787,
+}
+
+
+def _path(name: str) -> Path:
+    DATA.mkdir(parents=True, exist_ok=True)
+    return DATA / name
+
+
+def read_json(name: str, default: Any) -> Any:
+    try:
+        return json.loads(_path(name).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(name: str, value: Any, private: bool = False) -> None:
+    p = _path(name)
+    tmp = p.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if private else 0o644)
+    with os.fdopen(fd, "w") as f:
+        json.dump(value, f, indent=1)
+    os.replace(tmp, p)
+
+
+def load_settings() -> Dict[str, Any]:
+    s = dict(DEFAULT_SETTINGS)
+    s.update(read_json("settings.json", {}))
+    return s
+
+
+def save_settings(s: Dict[str, Any]) -> None:
+    write_json("settings.json", {k: s[k] for k in DEFAULT_SETTINGS if k in s})
+
+
+def load_token() -> str:
+    return (read_json("session.json", {}) or {}).get("token") or ""
+
+
+def save_token(token: str) -> None:
+    write_json("session.json", {"token": token, "saved_at": time.time()}, private=True)
+
+
+def clear_token() -> None:
+    try:
+        _path("session.json").unlink()
+    except OSError:
+        pass
+
+
+def append_xp(sample: Dict[str, Any]) -> None:
+    with open(_path("xp_history.jsonl"), "a") as f:
+        f.write(json.dumps(sample) + "\n")
+
+
+def load_xp(days: int = 30) -> List[Dict[str, Any]]:
+    cutoff = time.time() - days * 86400
+    out = []
+    try:
+        with open(_path("xp_history.jsonl")) as f:
+            for line in f:
+                try:
+                    s = json.loads(line)
+                except ValueError:
+                    continue
+                if s.get("ts", 0) >= cutoff:
+                    out.append(s)
+    except OSError:
+        pass
+    return out
+
+
+def compact_xp(samples: List[Dict[str, Any]]) -> None:
+    """Rewrite the history keeping only what load_xp returns (called once a day)."""
+    p = _path("xp_history.jsonl")
+    tmp = p.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        for s in samples:
+            f.write(json.dumps(s) + "\n")
+    os.replace(tmp, p)

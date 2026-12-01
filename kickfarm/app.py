@@ -1,0 +1,472 @@
+"""Desktop app: a menu-bar (macOS) / tray (Windows) icon that runs the farmer, plus the
+dashboard in its own window. Entry point of the packaged "Kick Farmer" app.
+
+    Kick Farmer            -> tray icon + farmer (the normal launch)
+    Kick Farmer window     -> just the dashboard window (spawned by the tray process)
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+APP_NAME = "Kick Farmer"
+
+
+def data_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "kickfarm"
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA", Path.home())) / "kickfarm"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "kickfarm"
+
+
+# must happen before kickfarm.store is imported anywhere
+os.environ.setdefault("KICKFARM_DATA", str(data_dir()))
+
+import asyncio  # noqa: E402
+import json  # noqa: E402
+import logging  # noqa: E402
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import urllib.request  # noqa: E402
+
+log = logging.getLogger("kickfarm.app")
+FROZEN = getattr(sys, "frozen", False)
+
+
+def self_command(*args: str) -> list:
+    """Command line that re-launches this program (packaged or from source)."""
+    if FROZEN:
+        return [sys.executable, *args]
+    return [sys.executable, "-m", "kickfarm.app", *args]
+
+
+def dashboard_url(port: int) -> str:
+    return f"http://127.0.0.1:{port}/"
+
+
+def already_running(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(dashboard_url(port) + "api/state", timeout=2) as r:
+            return "status" in json.loads(r.read().decode())
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------- dashboard window
+def run_window(port: int) -> None:
+    import webview
+    if sys.platform == "darwin":
+        try:  # the tray process hides from the Dock; this window should behave like an app
+            from AppKit import NSApplication, NSApplicationActivationPolicyRegular
+            NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyRegular)
+        except Exception:
+            pass
+    webview.create_window(APP_NAME, dashboard_url(port), width=1240, height=880, min_size=(420, 500))
+    webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
+
+
+# ---------------------------------------------------------------- open at login
+def login_item_enabled() -> bool:
+    if sys.platform == "darwin":
+        return _mac_agent().exists()
+    if os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _WIN_RUN) as k:
+                winreg.QueryValueEx(k, APP_NAME)
+            return True
+        except OSError:
+            return False
+    return False
+
+
+def set_login_item(on: bool) -> None:
+    if sys.platform == "darwin":
+        p = _mac_agent()
+        if not on:
+            p.unlink(missing_ok=True)
+            return
+        if FROZEN:  # .../Kick Farmer.app/Contents/MacOS/Kick Farmer -> the .app
+            args = ["/usr/bin/open", "-a", str(Path(sys.executable).resolve().parents[2])]
+        else:
+            args = self_command()
+        items = "".join(f"<string>{_xml(a)}</string>" for a in args)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+            '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+            f'<plist version="1.0"><dict><key>Label</key><string>{_MAC_LABEL}</string>'
+            f'<key>ProgramArguments</key><array>{items}</array>'
+            '<key>RunAtLoad</key><true/></dict></plist>\n')
+    elif os.name == "nt":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _WIN_RUN, 0, winreg.KEY_SET_VALUE) as k:
+            if on:
+                cmd = " ".join(f'"{a}"' for a in self_command())
+                winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(k, APP_NAME)
+                except OSError:
+                    pass
+
+
+_MAC_LABEL = "com.kickfarmer.app"
+_WIN_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def _mac_agent() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{_MAC_LABEL}.plist"
+
+
+def _xml(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# ---------------------------------------------------------------- keep awake
+class KeepAwake:
+    """Stops the computer idle-sleeping while farming (the screen may still sleep)."""
+
+    def __init__(self) -> None:
+        self.proc = None
+        self.on = False
+
+    def set(self, on: bool) -> None:
+        if on == self.on:
+            return
+        self.on = on
+        if sys.platform == "darwin":
+            if on:
+                self.proc = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+            elif self.proc:
+                self.proc.terminate()
+                self.proc = None
+        elif os.name == "nt":
+            import ctypes
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+            ctypes.windll.kernel32.SetThreadExecutionState(
+                ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
+
+
+# ---------------------------------------------------------------- updates
+def _ver(v: str) -> tuple:
+    out = []
+    for part in v.lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits or 0))
+    return tuple(out)
+
+
+def latest_release():
+    """(version, page url) of the newest GitHub release if it's newer than this app."""
+    from . import REPO, __version__
+    if not REPO:
+        return None
+    from curl_cffi import requests
+    r = requests.get(f"https://api.github.com/repos/{REPO}/releases/latest", timeout=15,
+                     headers={"Accept": "application/vnd.github+json"})
+    if r.status_code != 200:
+        return None
+    data = r.json()
+    tag = data.get("tag_name") or ""
+    if _ver(tag) > _ver(__version__):
+        return tag.lstrip("vV"), data.get("html_url") or f"https://github.com/{REPO}/releases/latest"
+    return None
+
+
+# ---------------------------------------------------------------- icons
+COLORS = {"green": (83, 252, 24), "grey": (140, 140, 150), "red": (240, 70, 70),
+          "amber": (245, 180, 40)}
+
+
+def make_icon(color: str, size: int = 64):
+    from PIL import Image, ImageDraw
+    k = size / 64
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    pts = lambda *xy: [(x * k, y * k) for x, y in xy]  # noqa: E731
+    d.rounded_rectangle((3 * k, 3 * k, size - 3 * k, size - 3 * k), radius=15 * k,
+                        fill=(24, 26, 32, 255))
+    c = COLORS[color] + (255,)  # a droplet
+    d.ellipse((17 * k, 26 * k, 47 * k, 56 * k), fill=c)
+    d.polygon(pts((32, 7), (18.5, 35), (45.5, 35)), fill=c)
+    d.ellipse((24 * k, 38 * k, 30 * k, 47 * k), fill=(255, 255, 255, 110))
+    return img
+
+
+# ---------------------------------------------------------------- tray app
+class TrayApp:
+    def __init__(self) -> None:
+        from . import store
+        self.store = store
+        self.loop = None
+        self.engine = None
+        self.port = store.load_settings().get("port", 8787)
+        self.ready = threading.Event()
+        self.window = None
+        self.awake = KeepAwake()
+        self.icon = None
+        self.color = None
+        self.closing = False
+        self.update = None  # (version, url) when a newer release exists
+
+    # -- farmer thread
+    def _farm_thread(self) -> None:
+        from aiohttp import web
+        from .engine import Engine
+        from .login import browser_login
+        from .web import make_app
+        self.loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self.loop)
+
+        async def main():
+            self.engine = Engine()
+            runner = web.AppRunner(make_app(self.engine), access_log=None)
+            await runner.setup()
+            await web.TCPSite(runner, "127.0.0.1", self.port).start()
+            log.info("Dashboard: %s", dashboard_url(self.port))
+            if not self.engine.api.token:
+                asyncio.ensure_future(browser_login(self.engine))
+            self.ready.set()
+            try:
+                await self.engine.run()
+            finally:
+                await self.engine._stop_watch()
+                await self.engine.api.close()
+                await runner.cleanup()
+
+        self.task = self.loop.create_task(main())
+        try:
+            self.loop.run_until_complete(self.task)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            log.exception("Farmer stopped")
+        finally:
+            self.ready.set()
+
+    def call(self, fn) -> None:
+        """Run fn() on the farmer's event loop."""
+        if self.loop:
+            self.loop.call_soon_threadsafe(fn)
+
+    # -- menu actions
+    def open_dashboard(self, *_a) -> None:
+        if self.window and self.window.poll() is None:
+            if sys.platform == "darwin":  # bring the existing window forward
+                try:
+                    from AppKit import NSRunningApplication
+                    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(self.window.pid)
+                    app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps
+                except Exception:
+                    pass
+            return
+        self.window = subprocess.Popen(self_command("window"))
+
+    def toggle_pause(self, *_a) -> None:
+        def go():
+            e = self.engine
+            e.paused = not e.paused
+            e.event("Paused" if e.paused else "Resumed")
+            e.poke()
+        self.call(go)
+
+    def switch(self, *_a) -> None:
+        self.call(lambda: asyncio.ensure_future(self.engine.force_switch()))
+
+    def sign_in(self, *_a) -> None:
+        from .login import browser_login
+
+        def go():
+            if self.engine.login_state.get("state") != "waiting":  # one sign-in window at a time
+                asyncio.ensure_future(browser_login(self.engine))
+        self.call(go)
+        self.open_dashboard()
+
+    def sign_out(self, *_a) -> None:
+        self.call(lambda: asyncio.ensure_future(self.engine.logout()))
+
+    def switch_account(self, *_a) -> None:
+        from .login import browser_login
+
+        async def go():
+            await self.engine.logout()
+            await browser_login(self.engine)
+        self.call(lambda: asyncio.ensure_future(go()))
+        self.open_dashboard()
+
+    def _check_updates(self) -> None:
+        while not self.closing:
+            try:
+                found = latest_release()
+                if found and found != self.update:
+                    self.update = found
+                    log.info("Update available: %s", found[0])
+                    self.on_ui(self.icon.update_menu)
+            except Exception as e:  # offline etc. - try again later
+                log.debug("update check failed: %s", e)
+            time.sleep(12 * 3600)
+
+    def open_update(self, *_a) -> None:
+        import webbrowser
+        if self.update:
+            webbrowser.open(self.update[1])
+
+    def account_text(self, _item=None) -> str:
+        u = self.engine.user if self.engine else None
+        return f"Signed in as {u.get('username')}" if u else "Not signed in"
+
+    def toggle_login_item(self, *_a) -> None:
+        set_login_item(not login_item_enabled())
+        self.on_ui(self.icon.update_menu)
+
+    def quit(self, *_a) -> None:
+        self.closing = True
+        if self.window and self.window.poll() is None:
+            self.window.terminate()
+        self.awake.set(False)
+        if self.loop and not self.task.done():
+            self.loop.call_soon_threadsafe(self.task.cancel)
+        self.farm.join(timeout=8)
+        self.icon.stop()
+
+    # -- status
+    def summary(self) -> tuple:
+        e = self.engine
+        if e is None:
+            return "grey", "Starting…"
+        if not e.api.token or not e.user:
+            if e.login_state.get("state") == "waiting":
+                return "amber", "Waiting for you to sign in…"
+            return "red", "Signed out — click Sign in"
+        if e.paused:
+            return "grey", "Paused"
+        t = e.target or {}
+        if e.status == "farming" and t:
+            c = next((c for c in e.campaigns if c["id"] == t.get("campaign_id")), None)
+            pct = ""
+            if c and c.get("rewards"):
+                nxt = next((r for r in c["rewards"] if not r.get("claimed")), c["rewards"][-1])
+                pct = f" · {int(min(1, nxt.get('progress') or 0) * 100)}%"
+            return "green", f"Farming {t.get('campaign') or 'a drop'} on {t.get('slug')}{pct}"
+        if t:
+            return "green", f"Watching {t.get('slug')} for XP"
+        return "grey", "Looking for a stream…"
+
+    def status_text(self, _item=None) -> str:
+        return self.summary()[1]
+
+    def pause_text(self, _item=None) -> str:
+        return "Resume farming" if self.engine and self.engine.paused else "Pause farming"
+
+    def on_ui(self, fn) -> None:
+        """macOS only allows menu-bar changes from the main thread."""
+        if sys.platform == "darwin":
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(fn)
+        else:
+            fn()
+
+    def _refresh_ui(self) -> None:
+        color, text = self.summary()
+        if self.engine is not None and self.task.done() and not self.closing:
+            color, text = "red", "Stopped unexpectedly - quit and reopen"
+        if color != self.color:
+            self.color = color
+            self.icon.icon = make_icon(color)
+        self.icon.title = f"{APP_NAME}: {text}"
+        self.icon.update_menu()
+
+    def _watch_status(self) -> None:
+        while not self.closing:
+            try:
+                self.on_ui(self._refresh_ui)
+                e = self.engine
+                self.awake.set(bool(e and not e.paused and e.api.token))
+            except Exception:
+                log.exception("status update failed")
+            time.sleep(5)
+
+    def run(self) -> None:
+        import pystray
+        from pystray import Menu, MenuItem as Item
+        self.farm = threading.Thread(target=self._farm_thread, name="farmer", daemon=True)
+        self.farm.start()
+        self.ready.wait(30)
+        signed_in = lambda _i: bool(self.engine and self.engine.api.token)  # noqa: E731
+        from . import __version__
+        menu = Menu(
+            Item(lambda _i: f"Update available: v{self.update[0]} - download",
+                 self.open_update, visible=lambda _i: bool(self.update)),
+            Item(self.status_text, None, enabled=False),
+            Menu.SEPARATOR,
+            Item("Open Dashboard", self.open_dashboard, default=True),
+            Item("Sign in to Kick…", self.sign_in, visible=lambda i: not signed_in(i)),
+            Item(self.pause_text, self.toggle_pause, visible=signed_in),
+            Item("Switch stream", self.switch, visible=signed_in),
+            Menu.SEPARATOR,
+            Item(self.account_text, None, enabled=False, visible=signed_in),
+            Item("Switch account…", self.switch_account, visible=signed_in),
+            Item("Sign out", self.sign_out, visible=signed_in),
+            Menu.SEPARATOR,
+            Item("Open at login", self.toggle_login_item, checked=lambda _i: login_item_enabled()),
+            Item(f"{APP_NAME} {__version__}", None, enabled=False),
+            Item(f"Quit {APP_NAME}", self.quit),
+        )
+        self.icon = pystray.Icon("kickfarmer", make_icon("grey"), APP_NAME, menu)
+
+        def setup(icon):
+            self.on_ui(lambda: setattr(icon, "visible", True))
+            if sys.platform == "darwin":  # opening the app again shows the dashboard
+                self.on_ui(lambda: _mac_on_reopen(self.open_dashboard))
+            threading.Thread(target=self._watch_status, name="status", daemon=True).start()
+            threading.Thread(target=self._check_updates, name="updates", daemon=True).start()
+            if self.engine is not None and not self.engine.api.token:
+                self.open_dashboard()  # first run: show the sign-in screen
+
+        self.icon.run(setup=setup)
+
+
+def _mac_on_reopen(callback) -> None:
+    from Foundation import NSAppleEventManager, NSObject
+
+    class ReopenHandler(NSObject):
+        def handleReopen_withReply_(self, _event, _reply):
+            callback()
+
+    four = lambda c: int.from_bytes(c, "big")  # noqa: E731
+    handler = ReopenHandler.alloc().init()
+    _mac_on_reopen.keep = handler  # keep it alive
+    NSAppleEventManager.sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID_(
+        handler, b"handleReopen:withReply:", four(b"aevt"), four(b"rapp"))
+
+
+# ---------------------------------------------------------------- entry
+def main() -> None:
+    from . import store
+    from .__main__ import setup_logging
+    args = sys.argv[1:]
+    port = store.load_settings().get("port", 8787)
+    if args[:1] == ["window"]:
+        run_window(port)
+        return
+    setup_logging(verbose="-v" in args)
+    if already_running(port):  # second launch: just show the dashboard
+        subprocess.Popen(self_command("window"))
+        return
+    first_run = not (store.DATA / "app_installed").exists()
+    if first_run:
+        (store.DATA / "app_installed").write_text(str(time.time()))
+        try:
+            set_login_item(True)
+        except Exception:
+            log.exception("Couldn't enable open at login")
+    TrayApp().run()
+
+
+if __name__ == "__main__":
+    main()
