@@ -48,6 +48,11 @@ def make_app(engine) -> web.Application:
             inv_cache["ts"] = time.time()
         return web.json_response(inv_cache["data"])
 
+    async def history(request):
+        d = request.query.get("days", "7")
+        days = None if d == "all" else max(1, min(400, int(d) if d.isdigit() else 7))
+        return web.json_response(engine.history(days))
+
     async def settings(request):
         engine.update_settings(await request.json())
         return web.json_response(engine.settings)
@@ -57,10 +62,10 @@ def make_app(engine) -> web.Application:
         a = body.get("action")
         if a == "pause":
             engine.paused = True
-            engine.event("Paused")
+            engine.event("Paused", kind="app")
         elif a == "resume":
             engine.paused = False
-            engine.event("Resumed")
+            engine.event("Resumed", kind="app")
         elif a == "switch":
             await engine.force_switch()
         elif a == "refresh":
@@ -98,6 +103,7 @@ def make_app(engine) -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/api/state", state)
     app.router.add_get("/api/inventory", inventory)
+    app.router.add_get("/api/history", history)
     app.router.add_post("/api/settings", settings)
     app.router.add_post("/api/action", action)
     app.router.add_post("/api/login/browser", login_browser)

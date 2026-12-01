@@ -68,6 +68,31 @@ def clear_token() -> None:
         pass
 
 
+def append_event(e: Dict[str, Any]) -> None:
+    with open(_path("activity.jsonl"), "a") as f:
+        f.write(json.dumps(e) + "\n")
+
+
+def load_events(keep: int = 500) -> List[Dict[str, Any]]:
+    """Last `keep` activity entries; trims the file when it grows past 4x that."""
+    p = _path("activity.jsonl")
+    try:
+        lines = p.read_text().splitlines()
+    except OSError:
+        return []
+    if len(lines) > keep * 4:
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text("\n".join(lines[-keep:]) + "\n")
+        os.replace(tmp, p)
+    out = []
+    for line in lines[-keep:]:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
+
+
 def append_xp(sample: Dict[str, Any]) -> None:
     with open(_path("xp_history.jsonl"), "a") as f:
         f.write(json.dumps(sample) + "\n")

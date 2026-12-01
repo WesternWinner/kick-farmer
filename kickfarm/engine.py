@@ -8,7 +8,7 @@ import shutil
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import store
+from . import history, store
 from .api import AuthError, KickAPI, KickError
 from .planner import (is_farmable, merge_campaigns, order_campaigns, rank_streams, stream_ok,
                       xp_stats)
@@ -22,7 +22,7 @@ CAMPAIGNS_EVERY = 900     # the campaign list itself
 SEARCH_EVERY = 300        # look for a higher-priority campaign while farming a lower one
 STALL_AFTER = 20 * 60     # no drop progress for this long on one stream -> try another
 BLOCK_FOR = 2 * 3600      # how long a stalled stream is skipped
-CAMPAIGN_COOLDOWN = 6 * 3600  # campaign that stalled on 2 streams in a row (e.g. unlinked)
+STALL_WARN = 10 * 60      # mention it in Activity when a stream has given nothing for this long
 
 
 def _find_label(v: Any) -> Optional[str]:
@@ -60,11 +60,17 @@ class Engine:
         self.streak: Any = None
         self.xp = store.load_xp()
         self.blocked: Dict[str, float] = {}
-        self.cooldown: Dict[str, float] = {}   # campaign id -> skip until
         self.stalls: Dict[str, int] = {}       # campaign id -> streams in a row without progress
+        self.seen_campaigns: Optional[set] = None
+        self.campaign_names: Dict[str, str] = {}
+        self.reconnects_seen = 0
         self.claimed_keys = set(store.read_json("claims.json", []))
-        self.events: collections.deque = collections.deque(maxlen=300)
-        self.wins: collections.deque = collections.deque(store.read_json("wins.json", []), maxlen=200)
+        self.events: collections.deque = collections.deque(store.load_events(), maxlen=500)
+        self.wins: collections.deque = collections.deque(store.read_json("wins.json", []), maxlen=1000)
+        self.daily: Dict[str, Dict[str, Any]] = store.read_json("daily.json", {})
+        history.backfill_xp(self.daily, self.xp)
+        self.last_watch_tick: Optional[float] = None
+        self.daily_saved = 0.0
         self.unit_marks: Dict[str, Tuple[int, float]] = {}  # campaign -> (units, when they last rose)
         self.last_refresh = self.last_campaigns = self.last_search = 0.0
         self.last_compact = time.time()
@@ -72,8 +78,14 @@ class Engine:
         self.login_state: Dict[str, Any] = {"state": "idle"}
 
     # ---------- logging / control ----------
-    def event(self, msg: str, level: str = "info") -> None:
-        self.events.append({"ts": time.time(), "level": level, "msg": msg})
+    def event(self, msg: str, level: str = "info", kind: str = "app") -> None:
+        """Something worth showing in Activity. kind: drops, stream, reward, account, app."""
+        e = {"ts": time.time(), "level": level, "kind": kind, "msg": msg}
+        self.events.append(e)
+        try:
+            store.append_event(e)
+        except OSError:
+            pass
         getattr(log, "warning" if level == "warn" else level, log.info)(msg)
 
     def poke(self) -> None:
@@ -107,7 +119,7 @@ class Engine:
         await self.api.close()
         self.api, self.user = api, me
         store.save_token(token)
-        self.event(f"Signed in as {me.get('username')}")
+        self.event(f"Signed in as {me.get('username')}", kind="account")
         self.last_refresh = self.last_campaigns = self.last_search = 0
         self.poke()
         return me
@@ -121,19 +133,22 @@ class Engine:
         name = (self.user or {}).get("username")
         self.api.token, self.user, self.status = None, None, "login_required"
         self.login_state = {"state": "idle"}
-        self.event(f"Signed out{f' of {name}' if name else ''}")
+        self.event(f"Signed out{f' of {name}' if name else ''}", kind="account")
         self.poke()
 
     async def force_switch(self) -> None:
         if self.target:
             self.blocked[self.target["slug"]] = time.time() + 1800
-            self.event(f"Manual switch away from {self.target['slug']}")
+            self.event(f"Switched away from {self.target['slug']} by hand (skipped for 30 min)",
+                       kind="stream")
         await self._stop_watch()
         self.last_search = 0
         self.poke()
 
     # ---------- main loop ----------
     async def run(self) -> None:
+        from . import __version__
+        self.event(f"Kick Farmer {__version__} started")
         self.interval = await self.api.watch_interval()
         while True:
             try:
@@ -141,7 +156,8 @@ class Engine:
             except AuthError:
                 await self._stop_watch()
                 self.status = "login_required"
-                self.event("Kick session expired or missing - sign in from the dashboard", "warn")
+                self.event("Kick session expired or missing - sign in from the dashboard", "warn",
+                           kind="account")
                 self.api.token = None
             except asyncio.CancelledError:
                 raise
@@ -160,9 +176,16 @@ class Engine:
             return
         if self.user is None:
             self.user = await self.api.me()
-            self.event(f"Signed in as {self.user.get('username')}")
+            self.event(f"Signed in as {self.user.get('username')}", kind="account")
         if self.watcher and self.watcher.auth_failed:
             raise AuthError(401)
+        self._count_watch_time()
+        if self.watcher:
+            r = self.watcher.status().get("reconnects", 0)
+            if r > self.reconnects_seen:
+                self.reconnects_seen = r
+                self.event(f"Connection to Kick dropped and was restored ({self.watcher.slug}); "
+                           "watch time keeps counting", kind="stream")
         now = time.time()
         if now - self.last_refresh >= REFRESH_EVERY:
             await self.refresh(campaigns=now - self.last_campaigns >= CAMPAIGNS_EVERY)
@@ -173,7 +196,26 @@ class Engine:
         await self.ensure_target()
         if now - self.last_compact > 86400:
             store.compact_xp(self.xp)
+            history.prune(self.daily)
             self.last_compact = now
+
+    # ---------- history ----------
+    def _count_watch_time(self) -> None:
+        """Add the time since the last tick to today's watch time while a stream is connected."""
+        now = time.time()
+        last, self.last_watch_tick = self.last_watch_tick, now
+        st = self.watcher.status() if self.watcher else {}
+        if last and st.get("connected") and not self.paused:
+            history.add_watch(self.daily, now, min(now - last, 3 * CHECK_EVERY))
+            self._save_daily()
+
+    def _save_daily(self, force: bool = False) -> None:
+        if force or time.time() - self.daily_saved > 60:
+            store.write_json("daily.json", self.daily)
+            self.daily_saved = time.time()
+
+    def history(self, days: Optional[int]) -> Dict[str, Any]:
+        return history.build(self.daily, self.wins, days)
 
     # ---------- data refresh + claims ----------
     async def refresh(self, campaigns: bool = True) -> None:
@@ -189,7 +231,16 @@ class Engine:
                 self.unit_marks[c["id"]] = (c["units"], now)
                 if units >= 0 and c["units"] > units:
                     self.stalls.pop(c["id"], None)
-                    self.cooldown.pop(c["id"], None)
+                    self.event(self._progress_msg(c, c["units"] - units), kind="drops")
+        ids = {c["id"]: c for c in self.campaigns}
+        if self.seen_campaigns is not None:
+            for cid in ids.keys() - self.seen_campaigns:
+                c = ids[cid]
+                self.event(f"New drop campaign: {c['name']} ({c['category']['name']})", kind="drops")
+            for cid in self.seen_campaigns - ids.keys():
+                self.event(f"Drop campaign ended: {self.campaign_names.get(cid, cid)}", kind="drops")
+        self.seen_campaigns = set(ids)
+        self.campaign_names = {cid: c["name"] for cid, c in ids.items()}
         if self.settings.get("auto_claim"):
             await self._claim_drops()
         await self._daily()
@@ -206,12 +257,12 @@ class Engine:
                     continue
                 try:
                     await self.api.claim_drop(r["id"], c["id"])
-                    self.event(f"Claimed drop: {r['name']} ({c['name']})", "success")
+                    self.event(f"Claimed drop: {r['name']} ({c['name']})", "success", kind="reward")
                     self._win(r["name"], "drop", c["name"], r.get("image"))
                     claimed_any = True
                 except KickError as e:
                     self.event(f"Could not claim {r['name']}: HTTP {e.status}"
-                               + (" (link your game account?)" if c["connect_url"] else ""), "warn")
+                               + (" (link your game account?)" if c["connect_url"] else ""), "warn", kind="reward")
         if claimed_any:
             self.progress = await self.api.drops_progress()
             self.campaigns = merge_campaigns(self.raw_campaigns, self.progress)
@@ -220,7 +271,7 @@ class Engine:
         try:
             self.challenges = await self.api.challenges()
         except KickError as e:
-            self.event(f"Daily rewards unavailable (HTTP {e.status})", "warn")
+            self.event(f"Daily rewards unavailable (HTTP {e.status})", "warn", kind="reward")
             return
         for ch in self.challenges:
             status = (ch.get("status") or "").lower()
@@ -236,10 +287,10 @@ class Engine:
                 res = await self.api.claim_challenge(ch["id"])
                 prize = _find_label(res.get("data") if isinstance(res, dict) else res)
                 self.event(f"Claimed {ch.get('name')}" + (f" - won {prize}" if prize else ""),
-                           "success")
+                           "success", kind="reward")
                 self._win(prize or ch.get("name"), "daily", ch.get("name"), None)
             except KickError as e:
-                self.event(f"Could not claim {ch.get('name')}: HTTP {e.status}", "warn")
+                self.event(f"Could not claim {ch.get('name')}: HTTP {e.status}", "warn", kind="reward")
                 if e.status not in (400, 409, 422):
                     continue
             self.claimed_keys.add(key)
@@ -256,9 +307,11 @@ class Engine:
         s = {"ts": time.time(), "level": lv.get("level"), "total_xp": lv.get("total_xp"),
              "progress_xp": lv.get("progress_xp"), "xp_to_next_level": lv.get("xp_to_next_level")}
         if self.xp and s["level"] and self.xp[-1].get("level") and s["level"] > self.xp[-1]["level"]:
-            self.event(f"Level up! Now level {s['level']}", "success")
+            self.event(f"Level up! Now level {s['level']}", "success", kind="reward")
         self.xp.append(s)
         store.append_xp(s)
+        history.add_xp(self.daily, s)
+        self._save_daily(force=True)
 
     async def _unbox(self) -> None:
         try:
@@ -272,20 +325,29 @@ class Engine:
             for b in boxed:
                 self._win(b.get("display_label"), b.get("type") or "reward",
                           b.get("source_label"), b.get("thumbnail_url"), b.get("rarity"))
-            self.event("Opened " + ", ".join(b.get("display_label") or "?" for b in boxed), "success")
+            self.event("Opened " + ", ".join(b.get("display_label") or "?" for b in boxed), "success", kind="reward")
         except KickError as e:
-            self.event(f"Could not open rewards: HTTP {e.status}", "warn")
+            self.event(f"Could not open rewards: HTTP {e.status}", "warn", kind="reward")
 
     def _win(self, name, kind, source, image, rarity=None) -> None:
         self.wins.appendleft({"ts": time.time(), "name": name, "kind": kind, "source": source,
                               "image": image, "rarity": rarity})
         store.write_json("wins.json", list(self.wins))
 
+    def _progress_msg(self, c: Dict[str, Any], gained: int) -> str:
+        nxt = next((r for r in c["rewards"] if not r.get("claimed")), None)
+        where = f" on {self.target['slug']}" if self.target and \
+            self.target.get("campaign_id") == c["id"] else ""
+        if not nxt:
+            return f"{c['name']}: +{gained} min{where} - all rewards earned"
+        req = nxt.get("required") or 0
+        have = min(c["units"], req) if req else c["units"]
+        pct = f" ({int(have / req * 100)}%)" if req else ""
+        return (f"{c['name']}: +{gained} min{where} - {nxt['name']} {have}/{req} min{pct}")
+
     # ---------- stream selection ----------
     def farmable(self) -> List[Dict[str, Any]]:
-        now = time.time()
-        return order_campaigns([c for c in self.campaigns if is_farmable(c, self.settings)
-                                and self.cooldown.get(c["id"], 0) <= now],
+        return order_campaigns([c for c in self.campaigns if is_farmable(c, self.settings)],
                                self.settings.get("priority", []))
 
     def _blocked(self) -> List[str]:
@@ -350,23 +412,32 @@ class Engine:
                     ls = info.get("livestream")
                     reason = "stream ended" if not ls or not ls.get("is_live") else "category changed"
                 elif int(info["livestream"]["id"]) != cur["livestream_id"]:
-                    self.event(f"{cur['slug']} restarted their stream - reconnecting")
+                    self.event(f"{cur['slug']} restarted their stream - reconnecting", kind="stream")
                     await self._start_watch(cur["slug"], info, cur_c, cur["reason"])
                     return
             if not reason and cur_c:
                 units, since = self.unit_marks.get(cur_c["id"], (0, now))
-                if now - max(since, cur["since"]) > STALL_AFTER:
-                    reason = "no drop progress for 20 min"
+                quiet = now - max(since, cur["since"])
+                if quiet > STALL_AFTER:
+                    # Kick doesn't credit some channels even when they look eligible: skip this
+                    # one for a while and try another. The campaign itself stays in rotation.
                     self.blocked[cur["slug"]] = now + BLOCK_FOR
                     n = self.stalls[cur_c["id"]] = self.stalls.get(cur_c["id"], 0) + 1
-                    if n >= 2:
-                        self.cooldown[cur_c["id"]] = now + CAMPAIGN_COOLDOWN
-                        self.stalls.pop(cur_c["id"], None)
-                        reason += (f"; {cur_c['name']} isn't crediting on any stream"
-                                   + (" (link your game account?)" if cur_c["connect_url"] else "")
-                                   + " - set aside for 6h")
+                    reason = (f"no {cur_c['name']} progress for {STALL_AFTER // 60} min, so Kick "
+                              f"probably isn't crediting this channel - skipping it for "
+                              f"{BLOCK_FOR // 3600}h and trying another")
+                    if n >= 3:
+                        reason += (f" ({n} channels in a row without progress"
+                                   + ("; if this campaign needs a linked game account, link it"
+                                      if cur_c["connect_url"] and cur_c.get("linked") is not True
+                                      else "") + ")")
+                elif quiet > STALL_WARN and not cur.get("warned"):
+                    cur["warned"] = True
+                    self.event(f"No {cur_c['name']} progress on {cur['slug']} for "
+                               f"{int(quiet // 60)} min yet - Kick's numbers can lag; will try "
+                               f"another channel at {STALL_AFTER // 60} min", kind="stream")
             if reason:
-                self.event(f"Leaving {cur['slug']}: {reason}", "warn")
+                self.event(f"Leaving {cur['slug']}: {reason}", "warn", kind="stream")
                 await self._stop_watch()
                 cur, cur_c = None, None
                 self.last_search = 0
@@ -382,7 +453,7 @@ class Engine:
                     slug, info = found
                     why = f"drops: {c['name']}"
                     if cur:
-                        self.event(f"Switching to higher priority {c['name']}")
+                        self.event(f"{c['name']} is live and ranks higher - switching to it", kind="drops")
                     await self._start_watch(slug, info, c, why)
                     return
         if cur:
@@ -403,6 +474,7 @@ class Engine:
         cats = [x.get("name") for x in ls.get("categories") or []]
         self.watcher = Watcher(self.api, slug, info["id"], ls["id"], self.interval)
         self.watcher.start()
+        self.reconnects_seen = 0
         self.target = {
             "slug": slug, "channel_id": info["id"], "livestream_id": int(ls["id"]),
             "title": ls.get("session_title"), "viewers": ls.get("viewer_count"),
@@ -412,7 +484,8 @@ class Engine:
             "avatar": ((info.get("user") or {}).get("profile_pic")),
         }
         self.status = "farming" if c else "watching"
-        self.event(f"Watching {slug} ({self.target['category']}) - {reason}")
+        self.event(f"Watching {slug} ({self.target['category']}, "
+                   f"{ls.get('viewer_count') or 0:,} viewers) - {reason}", kind="stream")
 
     async def _stop_watch(self) -> None:
         if self.watcher:
@@ -438,13 +511,12 @@ class Engine:
                                active_target=bool(self.target and
                                                   self.target.get("campaign_id") == c["id"]),
                                stalled_since=self.unit_marks.get(c["id"], (0, None))[1],
-                               cooldown_until=self.cooldown.get(c["id"]) if
-                               self.cooldown.get(c["id"], 0) > now else None)
+                               stalls=self.stalls.get(c["id"], 0))
                           for c in camps],
             "daily": daily, "challenges": self.challenges, "streak": self.streak,
             "xp": xp_stats(self.xp, now),
             "xp_series": [[s["ts"], s["total_xp"]] for s in self.xp if s["ts"] > now - 7 * 86400],
-            "events": list(self.events)[-120:][::-1], "wins": list(self.wins)[:60],
+            "events": list(self.events)[-300:][::-1], "wins": list(self.wins)[:60],
             "blocked": {k: v for k, v in self.blocked.items() if v > now},
             "settings": self.settings, "login": self.login_state,
             "next_refresh": self.last_refresh + REFRESH_EVERY,

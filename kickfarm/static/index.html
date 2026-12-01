@@ -113,8 +113,23 @@ a.btn.primary{background:var(--accent);color:var(--accent-ink)}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .filters input{max-width:260px}
 .log{font-family:var(--mono);font-size:12px}
-.log div{padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:12px}
-.log .t{color:var(--muted);flex:none;width:130px}
+.log .ev{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+.log .t{color:var(--muted);flex:none;width:64px}
+.log .day{padding:14px 0 4px;color:var(--text);font-weight:600;border:0;font-family:inherit}
+.log .k{flex:none;width:62px;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.log .k.drops{color:var(--info)}.log .k.reward{color:var(--accent)}.log .k.stream{color:#c4b5fd}
+.hist{width:100%;border-collapse:collapse;font-size:14px}
+.hist th{color:var(--muted);font-weight:500;font-size:12px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.hist td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
+.hist th:first-child,.hist td:first-child{text-align:left;font-family:inherit;font-size:14px}
+.hist td.names{text-align:left;font-family:inherit;font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.hist th.names{text-align:left}
+.hist .lv{color:var(--accent);font-weight:600}
+.hist .none{color:var(--muted)}
+.hist tfoot td{border-bottom:0;color:var(--muted);font-size:12px;padding-top:12px}
+.histwrap{overflow-x:auto}
+.logbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.logbar button.on{border-color:var(--accent);color:var(--accent)}
 .log .success{color:var(--accent)}
 .log .warn{color:var(--warn)}
 .empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:var(--r)}
@@ -152,6 +167,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;ov
     <button data-tab="rewards">Rewards</button>
     <button data-tab="collectibles">Collectibles</button>
     <button data-tab="activity">Activity</button>
+    <button data-tab="history">History</button>
     <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
   </nav>
 
@@ -161,7 +177,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;ov
   </section>
   <section id="tab-rewards" hidden><div id="rewards"></div></section>
   <section id="tab-collectibles" hidden><div id="collectibles"></div></section>
-  <section id="tab-activity" hidden><div class="log" id="log"></div></section>
+  <section id="tab-activity" hidden><div class="logbar" id="logbar"></div><div class="log" id="log"></div></section>
+  <section id="tab-history" hidden><div class="logbar" id="histbar"></div><div class="card histwrap" id="history"><p class="muted">Loading…</p></div></section>
   <section id="tab-settings" hidden><div id="settings"></div></section>
 </main>
 
@@ -210,6 +227,7 @@ async function load() {
   try {
     S = await (await fetch("/api/state")).json();
     render();
+    if (tab === "history") loadHistory(false);
   } catch (e) { $("#status").lastElementChild.textContent = "Dashboard offline"; }
 }
 
@@ -308,7 +326,7 @@ function renderXP() {
     <div class="row small muted"><span>${n(x.progress_xp)} / ${n(inLevel)}</span><span style="margin-left:auto">${n(x.xp_to_next)} XP to level ${x.level + 1}</span></div>
     <div class="stats">
       <div class="stat"><b>${x.rate_1h != null ? Math.round(x.rate_1h) : x.rate_24h != null ? Math.round(x.rate_24h) : "—"}</b><span>XP / hour</span></div>
-      <div class="stat"><b>${n(x.today)}</b><span>XP today</span></div>
+      <div class="stat"><b>${n(x.today)}</b><span>XP today · <a href="#" data-go="history">history</a></span></div>
       <div class="stat"><b>${dur(x.eta_next_s)}</b><span>to next level</span></div>
     </div>
     <div id="xpChart" style="margin-top:10px"></div>`);
@@ -348,7 +366,7 @@ function renderCampaigns() {
     const total = Math.max(...c.rewards.map(r => r.required), 1), p = Math.min(100, c.units / total * 100);
     const tags = [];
     if (c.active_target) tags.push(`<span class="tag ok">● farming now</span>`);
-    if (c.cooldown_until) tags.push(`<span class="tag bad" title="No progress on two streams in a row">not crediting · retry in ${dur(c.cooldown_until - S.now)}</span>`);
+    if (c.stalls >= 2) tags.push(`<span class="tag warn" title="Kick gave no progress on the last ${c.stalls} channels the farmer tried. It keeps trying others; see Activity.">no progress on ${c.stalls} channels in a row</span>`);
     if (c.complete) tags.push(`<span class="tag ok">all claimed</span>`);
     else if (!c.started) tags.push(`<span class="tag">starts in ${dur(c.starts_at - S.now)}</span>`);
     if (c.connect_url && c.linked === false) tags.push(`<a class="tag warn" href="${esc(c.connect_url)}" target="_blank" rel="noopener">link game account ↗</a>`);
@@ -486,8 +504,70 @@ function renderCollectibles() {
   document.querySelectorAll("[data-own]").forEach(b => b.onclick = () => { colFilter.own = b.dataset.own; renderCollectibles(); });
 }
 
+// ---------- History tab ----------
+let histDays = "7", HIST = null, histAt = 0;
+async function loadHistory(force) {
+  if (!force && HIST && Date.now() - histAt < 60000) return renderHistory();
+  try { HIST = await (await fetch(`/api/history?days=${histDays}`)).json(); histAt = Date.now(); }
+  catch (e) { return; }
+  renderHistory();
+}
+function hm(sec) {
+  if (sec == null) return null;
+  const m = Math.round(sec / 60), h = Math.floor(m / 60), r = m % 60;
+  return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
+}
+function names(list) {
+  if (!list || !list.length) return `<span class="none">–</span>`;
+  const more = list.length > 1 ? ` <span class="muted">+${list.length - 1}</span>` : "";
+  return `<span title="${esc(list.join("\n"))}">${esc(list[0])}</span>${more}`;
+}
+function renderHistory() {
+  put($("#histbar"), [["7", "Last 7 days"], ["30", "Last 30 days"], ["all", "All"]].map(([k, l]) =>
+    `<button class="${k === histDays ? "on" : ""}" data-hist="${k}">${l}</button>`).join(""));
+  $("#histbar").querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { histDays = b.dataset.hist; loadHistory(true); });
+  if (!HIST) return;
+  const dash = `<span class="none">–</span>`, t = HIST.totals;
+  const label = r => r.today ? "Today" : new Date(r.day + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+  const rows = HIST.rows.map(r => `<tr>
+    <td>${label(r)}</td>
+    <td>${hm(r.watched) || dash}</td>
+    <td>${r.xp != null ? n(r.xp) : dash}</td>
+    <td>${r.level_up ? `<span class="lv">${r.level_up}</span>` : dash}</td>
+    <td class="names">${names(r.drops)}</td>
+    <td class="names">${names(r.rewards)}</td></tr>`).join("");
+  const bits = [hm(t.watched) && `${hm(t.watched)} watched`, t.xp != null && `${n(t.xp)} XP`,
+    t.xp_avg != null && `avg ${n(t.xp_avg)} XP/day`, t.levels && `${t.levels} level${t.levels > 1 ? "s" : ""} gained`,
+    `${t.drops} drop${t.drops === 1 ? "" : "s"} claimed`, `${t.rewards} reward${t.rewards === 1 ? "" : "s"}`].filter(Boolean);
+  put($("#history"), `<table class="hist">
+    <thead><tr><th>Day</th><th>Watched</th><th>XP</th><th>Levels</th><th class="names">Drops claimed</th><th class="names">Rewards</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="6">${t.days} day${t.days === 1 ? "" : "s"}: ${bits.join(" · ")}.
+      Watch time is recorded from version 1.2.0 on; XP from ${new Date(t.since + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric"})}.</td></tr></tfoot>
+  </table>`);
+}
+
+const LOG_FILTERS = [["all", "All"], ["drops", "Drop progress"], ["stream", "Streams"],
+  ["reward", "Claims & rewards"], ["problems", "Problems"], ["account", "Account & app"]];
+let logFilter = "all";
 function renderLog() {
-  put($("#log"), S.events.length ? S.events.map(e => `<div><span class="t">${new Date(e.ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}</span><span class="${e.level}">${esc(e.msg)}</span></div>`).join("") : `<div class="empty">No activity yet.</div>`);
+  put($("#logbar"), LOG_FILTERS.map(([k, label]) =>
+    `<button class="${k === logFilter ? "on" : ""}" data-logf="${k}">${label}</button>`).join(""));
+  $("#logbar").querySelectorAll("[data-logf]").forEach(b => b.onclick = () => { logFilter = b.dataset.logf; renderLog(); });
+  const keep = e => logFilter === "all" || (logFilter === "problems" ? e.level === "warn"
+    : logFilter === "account" ? (e.kind || "app") === "account" || (e.kind || "app") === "app"
+    : e.kind === logFilter);
+  const evs = S.events.filter(keep);
+  let day = "", html = "";
+  for (const e of evs) {
+    const d = new Date(e.ts * 1000);
+    const dk = d.toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"});
+    if (dk !== day) { day = dk; html += `<div class="day">${dk}</div>`; }
+    const kind = e.kind || "app", label = {drops: "drops", stream: "stream", reward: "reward", account: "account"}[kind] || "app";
+    html += `<div class="ev"><span class="t">${d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}</span>` +
+      `<span class="k ${kind}">${label}</span><span class="${e.level}">${esc(e.msg)}</span></div>`;
+  }
+  put($("#log"), html || `<div class="empty">${S.events.length ? "Nothing of this kind yet." : "No activity yet."}</div>`);
 }
 
 function versionRow() {
@@ -541,8 +621,15 @@ $("#tabs").onclick = e => {
   tab = b.dataset.tab;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("main > section[id^=tab-]").forEach(s => s.hidden = s.id !== "tab-" + tab);
-  if (tab === "rewards" || tab === "collectibles") loadInv(false); else render();
+  if (tab === "rewards" || tab === "collectibles") loadInv(false);
+  else if (tab === "history") loadHistory(false);
+  else render();
 };
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-go]"); if (!a) return;
+  e.preventDefault(); document.querySelector(`#tabs [data-tab="${a.dataset.go}"]`).click();
+  $("#tabs").scrollIntoView({behavior: "smooth"});
+});
 $("#pauseBtn").onclick = () => post("/api/action", {action: S.paused ? "resume" : "pause"}).then(load);
 $("#refreshBtn").onclick = () => { post("/api/action", {action: "refresh"}).then(load); if (tab === "rewards" || tab === "collectibles") loadInv(true); };
 $("#browserLogin").onclick = () => post("/api/login/browser").then(load);

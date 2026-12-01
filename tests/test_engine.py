@@ -121,16 +121,27 @@ class EngineSwitching(unittest.TestCase):
         self.assertIn(slug, self.e.blocked)
         self.assertNotEqual(self.e.target["slug"], slug)
 
-    def test_campaign_set_aside_after_two_stalled_streams(self):
-        self.api.live = {"a1": (1, 20), "a2": (1, 21), "b1": (2, 10)}
-        for _ in range(2):
+    def test_stalled_campaign_stays_in_rotation(self):
+        # Kick doesn't credit some channels: keep trying the campaign's other streams
+        self.api.live = {"a1": (1, 20), "a2": (1, 21), "a3": (1, 22), "b1": (2, 10)}
+        seen = []
+        for _ in range(3):
             run(self.e.ensure_target())
             self.assertEqual(self.e.target["campaign_id"], "A")
+            seen.append(self.e.target["slug"])
             self.e.target["since"] -= eng.STALL_AFTER + 60
             self.e.unit_marks["A"] = (0, time.time() - eng.STALL_AFTER - 60)
-        run(self.e.ensure_target())
-        self.assertIn("A", self.e.cooldown)
+        self.assertEqual(sorted(seen), ["a1", "a2", "a3"])   # a new channel each time
+        run(self.e.ensure_target())                           # all of A's channels skipped
         self.assertEqual(self.e.target["campaign_id"], "B")
+        self.assertIn("A", [c["id"] for c in self.e.farmable()])
+        self.assertIn("3 channels in a row", self.e.events[-2]["msg"] + self.e.events[-3]["msg"])
+
+    def test_activity_survives_restart(self):
+        self.e.event("hello from before the restart", kind="stream")
+        again = eng.Engine()
+        self.assertEqual(again.events[-1]["msg"], "hello from before the restart")
+        self.assertEqual(again.events[-1]["kind"], "stream")
 
     def test_disabled_and_completed_campaigns_are_skipped(self):
         self.api.live = {"a1": (1, 20), "b1": (2, 10)}

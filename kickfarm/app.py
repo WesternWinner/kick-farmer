@@ -279,7 +279,7 @@ class TrayApp:
         def go():
             e = self.engine
             e.paused = not e.paused
-            e.event("Paused" if e.paused else "Resumed")
+            e.event("Paused" if e.paused else "Resumed", kind="app")
             e.poke()
         self.call(go)
 
