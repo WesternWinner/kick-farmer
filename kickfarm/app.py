@@ -72,10 +72,25 @@ def _win_unblock() -> None:
             pass
 
 
-def _smoke(result: str) -> None:
-    """Build-check hook: record whether the window came up (KICKFARM_SMOKE=1)."""
-    if os.environ.get("KICKFARM_SMOKE"):
-        (data_dir() / "smoke.txt").write_text(result)
+def window_selftest() -> str:
+    """Build check: load the window engine's .NET bridge without opening a window.
+
+    This is the step that failed on downloaded copies; the result goes to smoke.txt
+    because the packaged Windows app has no console.
+    """
+    try:
+        if os.name == "nt" and FROZEN:
+            _win_unblock()
+        if os.name == "nt":
+            import webview.platforms.winforms  # noqa: F401  (imports pythonnet / clr)
+        else:
+            import webview  # noqa: F401
+        result = "window ok"
+    except Exception as e:
+        result = f"failed: {e.__class__.__name__}: {e}"
+    data_dir().mkdir(parents=True, exist_ok=True)
+    (data_dir() / "smoke.txt").write_text(result)
+    return result
 
 
 def run_window(port: int) -> None:
@@ -84,20 +99,12 @@ def run_window(port: int) -> None:
         if os.name == "nt" and FROZEN:
             _win_unblock()
         import webview
-        win = webview.create_window(APP_NAME, url, width=1240, height=880, min_size=(420, 500))
-
-        def shown():
-            _smoke("window ok")
-            if os.environ.get("KICKFARM_SMOKE"):
-                win.destroy()
-        win.events.shown += shown
+        webview.create_window(APP_NAME, url, width=1240, height=880, min_size=(420, 500))
         webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
-    except Exception as e:  # no usable window engine: show the dashboard in the browser instead
+    except Exception:  # no usable window engine: show the dashboard in the browser instead
         log.exception("Dashboard window failed; opening it in the browser")
-        _smoke(f"fallback: {e}")
-        if not os.environ.get("KICKFARM_SMOKE"):
-            import webbrowser
-            webbrowser.open(url)
+        import webbrowser
+        webbrowser.open(url)
 
 
 # ---------------------------------------------------------------- macOS window launching
@@ -536,6 +543,9 @@ def main() -> None:
     from .__main__ import setup_logging
     args = sys.argv[1:]
     port = store.load_settings().get("port", 8787)
+    if args[:1] == ["selftest"]:
+        window_selftest()
+        return
     if args[:1] == ["window"]:
         store.DATA.mkdir(parents=True, exist_ok=True)
         logging.basicConfig(filename=str(store.DATA / "window.log"), level=logging.INFO,
