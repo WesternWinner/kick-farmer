@@ -58,14 +58,50 @@ def already_running(port: int) -> bool:
 # ---------------------------------------------------------------- dashboard window
 def run_window(port: int) -> None:
     import webview
-    if sys.platform == "darwin":
-        try:  # the tray process hides from the Dock; this window should behave like an app
-            from AppKit import NSApplication, NSApplicationActivationPolicyRegular
-            NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyRegular)
-        except Exception:
-            pass
     webview.create_window(APP_NAME, dashboard_url(port), width=1240, height=880, min_size=(420, 500))
     webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
+
+
+# ---------------------------------------------------------------- macOS window launching
+# The packaged app is a normal Dock app; the tray process hides itself from the Dock at start
+# (switching *to* accessory is safe, switching a window process to regular at runtime is what
+# left windows ignoring clicks). The dashboard is launched through LaunchServices (`open -n`),
+# like a double-clicked app, so macOS activates it and the first click works.
+def _mac_bundled() -> bool:
+    return sys.platform == "darwin" and FROZEN
+
+
+def _mac_bundle_path() -> str:
+    return str(Path(sys.executable).resolve().parents[2])
+
+
+def _is_window_process(pid: int) -> bool:
+    try:
+        cmd = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:
+        return False
+    return cmd.endswith(" window")
+
+
+def _mac_window_apps() -> list:
+    """Running dashboard windows of this app (never the farmer itself)."""
+    from AppKit import NSRunningApplication
+    apps = NSRunningApplication.runningApplicationsWithBundleIdentifier_(_MAC_LABEL) or []
+    return [a for a in apps if a.processIdentifier() != os.getpid() and not a.isTerminated()
+            and _is_window_process(a.processIdentifier())]
+
+
+def _mac_close_windows(wait: float = 3.0) -> None:
+    apps = _mac_window_apps()
+    for a in apps:
+        a.terminate()
+    deadline = time.time() + wait
+    while time.time() < deadline and any(not a.isTerminated() for a in apps):
+        time.sleep(0.1)
+    for a in apps:
+        if not a.isTerminated():
+            a.forceTerminate()
 
 
 # ---------------------------------------------------------------- open at login
@@ -229,14 +265,13 @@ class TrayApp:
 
     # -- menu actions
     def open_dashboard(self, *_a) -> None:
+        if _mac_bundled():
+            # reopen it fresh: macOS (14+) won't let us pull an already-open window to the
+            # front from here, but always activates a newly launched app
+            _mac_close_windows()
+            subprocess.Popen(["/usr/bin/open", "-n", "-a", _mac_bundle_path(), "--args", "window"])
+            return
         if self.window and self.window.poll() is None:
-            if sys.platform == "darwin":  # bring the existing window forward
-                try:
-                    from AppKit import NSRunningApplication
-                    app = NSRunningApplication.runningApplicationWithProcessIdentifier_(self.window.pid)
-                    app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps
-                except Exception:
-                    pass
             return
         self.window = subprocess.Popen(self_command("window"))
 
@@ -308,6 +343,8 @@ class TrayApp:
 
     def quit(self, *_a) -> None:
         self.closing = True
+        if _mac_bundled():
+            _mac_close_windows(wait=1.0)
         if self.window and self.window.poll() is None:
             self.window.terminate()
         self.awake.set(False)
@@ -353,20 +390,35 @@ class TrayApp:
         else:
             fn()
 
-    def _refresh_ui(self) -> None:
+    def _current(self) -> tuple:
         color, text = self.summary()
         if self.engine is not None and self.task.done() and not self.closing:
             color, text = "red", "Stopped unexpectedly - quit and reopen"
+        return color, text
+
+    def _refresh_ui(self) -> None:
+        color, text = self._current()
         if color != self.color:
             self.color = color
             self.icon.icon = make_icon(color)
         self.icon.title = f"{APP_NAME}: {text}"
         self.icon.update_menu()
 
+    def _menu_signature(self) -> tuple:
+        """Everything the icon and menu show; they're only rebuilt when this changes."""
+        u = self.update_info()
+        return (self._current(), self.pause_text(), self.account_text(),
+                bool(self.engine and self.engine.api.token), login_item_enabled(),
+                u["available"] and not u["skipped"], u["latest"])
+
     def _watch_status(self) -> None:
+        last = None
         while not self.closing:
             try:
-                self.on_ui(self._refresh_ui)
+                sig = self._menu_signature()
+                if sig != last:
+                    last = sig
+                    self.on_ui(self._refresh_ui)
                 e = self.engine
                 self.awake.set(bool(e and not e.paused and e.api.token))
             except Exception:
@@ -374,6 +426,8 @@ class TrayApp:
             time.sleep(5)
 
     def run(self) -> None:
+        if sys.platform == "darwin":  # the tray part lives in the menu bar, not the Dock
+            _mac_accessory()
         import pystray
         from pystray import Menu, MenuItem as Item
         self.farm = threading.Thread(target=self._farm_thread, name="farmer", daemon=True)
@@ -405,6 +459,7 @@ class TrayApp:
         def setup(icon):
             self.on_ui(lambda: setattr(icon, "visible", True))
             if sys.platform == "darwin":  # opening the app again shows the dashboard
+                self.on_ui(_mac_accessory)  # again, once the app has finished launching
                 self.on_ui(lambda: _mac_on_reopen(self.open_dashboard))
             threading.Thread(target=self._watch_status, name="status", daemon=True).start()
             threading.Thread(target=self._check_updates, name="updates", daemon=True).start()
@@ -414,12 +469,21 @@ class TrayApp:
         self.icon.run(setup=setup)
 
 
+def _mac_accessory() -> None:
+    from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+    NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+
+
 def _mac_on_reopen(callback) -> None:
     from Foundation import NSAppleEventManager, NSObject
 
     class ReopenHandler(NSObject):
         def handleReopen_withReply_(self, _event, _reply):
             callback()
+            # reopening makes macOS treat us as a Dock app again; go back to menu-bar only
+            from PyObjCTools import AppHelper
+            _mac_accessory()
+            AppHelper.callLater(1.0, _mac_accessory)
 
     four = lambda c: int.from_bytes(c, "big")  # noqa: E731
     handler = ReopenHandler.alloc().init()
@@ -439,7 +503,10 @@ def main() -> None:
         return
     setup_logging(verbose="-v" in args)
     if already_running(port):  # second launch: just show the dashboard
-        subprocess.Popen(self_command("window"))
+        if _mac_bundled():
+            run_window(port)  # this process was started by macOS, so it may come to the front
+        else:
+            subprocess.Popen(self_command("window"))
         return
     first_run = not (store.DATA / "app_installed").exists()
     if first_run:

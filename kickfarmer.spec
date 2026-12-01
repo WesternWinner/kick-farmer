@@ -26,7 +26,8 @@ coll = COLLECT(exe, a.binaries, a.datas, name="Kick Farmer", upx=False)
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="Kick Farmer.app", icon=icon, bundle_identifier="com.kickfarmer.app",
                  version=VERSION,
-                 info_plist={"LSUIElement": True,           # menu-bar app: no Dock icon
-                             "CFBundleShortVersionString": VERSION,
+                 # a normal app: the dashboard window has a Dock icon; the menu-bar part
+                 # hides itself from the Dock when it starts (see kickfarm/app.py)
+                 info_plist={"CFBundleShortVersionString": VERSION,
                              "NSHighResolutionCapable": True,
                              "LSMinimumSystemVersion": "11.0"})
