@@ -152,32 +152,6 @@ class KeepAwake:
                 ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
 
 
-# ---------------------------------------------------------------- updates
-def _ver(v: str) -> tuple:
-    out = []
-    for part in v.lstrip("vV").split("."):
-        digits = "".join(ch for ch in part if ch.isdigit())
-        out.append(int(digits or 0))
-    return tuple(out)
-
-
-def latest_release():
-    """(version, page url) of the newest GitHub release if it's newer than this app."""
-    from . import REPO, __version__
-    if not REPO:
-        return None
-    from curl_cffi import requests
-    r = requests.get(f"https://api.github.com/repos/{REPO}/releases/latest", timeout=15,
-                     headers={"Accept": "application/vnd.github+json"})
-    if r.status_code != 200:
-        return None
-    data = r.json()
-    tag = data.get("tag_name") or ""
-    if _ver(tag) > _ver(__version__):
-        return tag.lstrip("vV"), data.get("html_url") or f"https://github.com/{REPO}/releases/latest"
-    return None
-
-
 # ---------------------------------------------------------------- icons
 COLORS = {"green": (83, 252, 24), "grey": (140, 140, 150), "red": (240, 70, 70),
           "amber": (245, 180, 40)}
@@ -212,7 +186,6 @@ class TrayApp:
         self.icon = None
         self.color = None
         self.closing = False
-        self.update = None  # (version, url) when a newer release exists
 
     # -- farmer thread
     def _farm_thread(self) -> None:
@@ -300,21 +273,30 @@ class TrayApp:
         self.open_dashboard()
 
     def _check_updates(self) -> None:
+        from . import updates
         while not self.closing:
-            try:
-                found = latest_release()
-                if found and found != self.update:
-                    self.update = found
-                    log.info("Update available: %s", found[0])
-                    self.on_ui(self.icon.update_menu)
-            except Exception as e:  # offline etc. - try again later
-                log.debug("update check failed: %s", e)
-            time.sleep(12 * 3600)
+            updates.check()  # asks GitHub at most every 12 hours
+            time.sleep(3600)
+
+    def update_info(self) -> dict:
+        from . import updates
+        skip = self.engine.settings.get("skip_version", "") if self.engine else ""
+        return updates.info(skip)
+
+    def update_offered(self, _item=None) -> bool:
+        u = self.update_info()
+        return u["available"] and not u["skipped"]
 
     def open_update(self, *_a) -> None:
         import webbrowser
-        if self.update:
-            webbrowser.open(self.update[1])
+        u = self.update_info()
+        if u["url"]:
+            webbrowser.open(u["url"])
+
+    def skip_update(self, *_a) -> None:
+        latest = self.update_info()["latest"]
+        if latest:
+            self.call(lambda: self.engine.update_settings({"skip_version": latest}))
 
     def account_text(self, _item=None) -> str:
         u = self.engine.user if self.engine else None
@@ -400,8 +382,9 @@ class TrayApp:
         signed_in = lambda _i: bool(self.engine and self.engine.api.token)  # noqa: E731
         from . import __version__
         menu = Menu(
-            Item(lambda _i: f"Update available: v{self.update[0]} - download",
-                 self.open_update, visible=lambda _i: bool(self.update)),
+            Item(lambda _i: f"Update available: v{self.update_info()['latest']} - download",
+                 self.open_update, visible=self.update_offered),
+            Item("Skip this version", self.skip_update, visible=self.update_offered),
             Item(self.status_text, None, enabled=False),
             Menu.SEPARATOR,
             Item("Open Dashboard", self.open_dashboard, default=True),

@@ -63,6 +63,9 @@ main{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
 .tabs{display:flex;gap:4px;margin:22px 0 12px;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{border:0;background:none;border-bottom:2px solid transparent;border-radius:0;padding:10px 14px;color:var(--muted);font-weight:600;white-space:nowrap}
 .tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.tabs .newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:middle}
+a.btn{display:inline-block;text-decoration:none;padding:7px 12px;border-radius:8px;font-weight:600}
+a.btn.primary{background:var(--accent);color:var(--accent-ink)}
 .tabs .count{font-size:11px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:4px}
 .camp{display:grid;grid-template-columns:28px 56px 1fr auto;gap:12px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin-bottom:10px}
 .camp.target{border-color:rgba(74,222,128,.6);box-shadow:0 0 0 1px rgba(74,222,128,.25) inset}
@@ -148,7 +151,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;ov
     <button data-tab="rewards">Rewards</button>
     <button data-tab="collectibles">Collectibles</button>
     <button data-tab="activity">Activity</button>
-    <button data-tab="settings">Settings</button>
+    <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
   </nav>
 
   <section id="tab-campaigns">
@@ -227,6 +230,8 @@ function render() {
   renderNow(); renderDaily(); renderXP();
   const farmable = S.campaigns.filter(c => c.farmable).length;
   $("#cCount").textContent = `${farmable}/${S.campaigns.length}`;
+  const v = S.version || {};
+  $("#updDot").hidden = !(v.available && !v.skipped);
   if (tab === "campaigns" && !dragId) renderCampaigns();
   if (tab === "activity") renderLog();
   if (tab === "settings" && !document.activeElement?.closest?.("#settings")) renderSettings();
@@ -484,6 +489,26 @@ function renderLog() {
   put($("#log"), S.events.length ? S.events.map(e => `<div><span class="t">${new Date(e.ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}</span><span class="${e.level}">${esc(e.msg)}</span></div>`).join("") : `<div class="empty">No activity yet.</div>`);
 }
 
+function versionRow() {
+  const v = S.version || {};
+  if (!v.current) return "";
+  let text, dl = "";
+  if (v.available) {
+    text = `<b style="color:var(--warn)">Version ${esc(v.latest)} is available</b> — you have ${esc(v.current)}.` +
+      (v.skipped ? " You chose to skip it from the menu; you can still download it here." : "") +
+      " Download it and replace the app; your sign-in and settings are kept.";
+    dl = `<a class="btn primary" href="${esc(v.url)}" target="_blank" rel="noopener">Download ${esc(v.latest)}</a>`;
+  } else if (v.error && !v.latest) {
+    text = `Version ${esc(v.current)}. Couldn't check for updates right now.`;
+  } else {
+    text = `Version ${esc(v.current)} — ${v.latest ? "you have the latest version" : "no published releases found"}` +
+      (v.checked ? ` (checked ${new Date(v.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})})` : "") + ".";
+  }
+  const all = v.releases ? ` <a href="${esc(v.releases)}" target="_blank" rel="noopener" class="small">All versions</a>` : "";
+  return `<div class="kv"><div><div>App version</div><div class="small muted">${text}${all}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">${dl}<button id="checkUpd">Check now</button></div></div>`;
+}
+
 function renderSettings() {
   const s = S.settings, row = (k, label, help) => `<div class="kv"><div><div>${label}</div><div class="small muted">${help}</div></div>
     <label class="switch"><input type="checkbox" data-set="${k}" ${s[k] ? "checked" : ""}><span></span></label></div>`;
@@ -497,11 +522,16 @@ function renderSettings() {
       <div class="row"><input type="text" id="idleCh" value="${esc((s.idle_channels || []).join(", "))}"><button id="idleSave">Save</button></div></div>
     <div class="kv" style="grid-template-columns:1fr"><div><div>Skipped streams</div><div class="small muted">Streams that stopped giving progress are skipped for 2 hours.</div></div>
       <div>${blocked.length ? blocked.map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)} · ${dur(v - S.now)} <a href="#" data-unblock="${esc(k)}">✕</a></span>`).join("") : `<span class="small muted">None</span>`}</div></div>
+    ${versionRow()}
     <div class="kv"><div><div>Account</div><div class="small muted">${S.user ? "Signed in as " + esc(S.user.username) : "Not signed in"}</div></div><button id="logoutBtn">Sign out</button></div>
   </div>`);
   $("#settings").querySelectorAll("[data-set]").forEach(cb => cb.onchange = () => saveSettings({[cb.dataset.set]: cb.checked}));
   $("#idleSave").onclick = () => saveSettings({idle_channels: $("#idleCh").value.split(/[\s,]+/).map(x => x.trim().toLowerCase()).filter(Boolean)});
   $("#settings").querySelectorAll("[data-unblock]").forEach(a => a.onclick = e => { e.preventDefault(); post("/api/action", {action: "unblock", slug: a.dataset.unblock}).then(load); });
+  $("#checkUpd").onclick = async () => {
+    $("#checkUpd").disabled = true; $("#checkUpd").textContent = "Checking…";
+    await post("/api/action", {action: "check_update"}); $("#settings")._html = null; await load();
+  };
   $("#logoutBtn").onclick = () => confirm("Sign out of Kick? You can then sign in with the same or a different account.") && post("/api/action", {action: "logout"}).then(load);
 }
 

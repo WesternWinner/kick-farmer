@@ -18,6 +18,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "auto_claim": True,      # claim finished drops and the daily chest
     "auto_unbox": True,      # open won rewards so they show up in your inventory
     "port": 8787,
+    "skip_version": "",      # update the user chose to skip in the menu (still shown in Settings)
 }
 
 

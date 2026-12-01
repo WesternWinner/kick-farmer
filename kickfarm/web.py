@@ -8,6 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from . import updates
 from .api import AuthError, KickError
 from .login import browser_login
 
@@ -32,7 +33,11 @@ def make_app(engine) -> web.Application:
         return web.FileResponse(STATIC / "index.html")
 
     async def state(_):
-        return web.json_response(engine.snapshot())
+        if updates.stale():  # look for a new version in the background, at most every 12h
+            asyncio.get_event_loop().run_in_executor(None, updates.check)
+        snap = engine.snapshot()
+        snap["version"] = updates.info(engine.settings.get("skip_version", ""))
+        return web.json_response(snap)
 
     async def inventory(request):
         fresh = request.query.get("fresh") == "1"
@@ -65,6 +70,8 @@ def make_app(engine) -> web.Application:
             engine.blocked.pop(body.get("slug", ""), None)
         elif a == "logout":
             await engine.logout()
+        elif a == "check_update":
+            await asyncio.get_event_loop().run_in_executor(None, updates.check, True)
         else:
             return web.json_response({"error": "unknown action"}, status=400)
         engine.poke()
