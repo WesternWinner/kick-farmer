@@ -34,6 +34,31 @@ jobs:
         run: python -m unittest -v
       - name: Build
         run: pyinstaller kickfarmer.spec --noconfirm
+      - name: Check the dashboard window opens (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Mark every file as downloaded from the internet, like a real unzip from a browser.
+          Get-ChildItem "dist/Kick Farmer" -Recurse -File | ForEach-Object {
+            Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+          }
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "kf-appdata"
+          $env:KICKFARM_SMOKE = "1"
+          New-Item -ItemType Directory -Force "$env:APPDATA/kickfarm" | Out-Null
+          function Try-Window($label) {
+            Remove-Item "$env:APPDATA/kickfarm/smoke.txt" -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath "dist/Kick Farmer/Kick Farmer.exe" -ArgumentList "window" -PassThru
+            if (-not $p.WaitForExit(90000)) { $p.Kill() }
+            $r = Get-Content "$env:APPDATA/kickfarm/smoke.txt" -ErrorAction SilentlyContinue
+            Write-Host "$label -> $r"
+            return $r
+          }
+          $env:KICKFARM_NO_UNBLOCK = "1"
+          Try-Window "without the unblock fix (expected to fail)" | Out-Null
+          Remove-Item Env:KICKFARM_NO_UNBLOCK
+          $r = Try-Window "with the fix"
+          Get-Content "$env:APPDATA/kickfarm/window.log" -ErrorAction SilentlyContinue | Select-Object -Last 15
+          if ($r -ne "window ok") { exit 1 }
       - name: Package (Mac)
         if: runner.os == 'macOS'
         run: |
