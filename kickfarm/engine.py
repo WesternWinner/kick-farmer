@@ -10,8 +10,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import history, store
 from .api import AuthError, KickAPI, KickError
-from .planner import (is_farmable, merge_campaigns, order_campaigns, rank_streams, stream_ok,
-                      xp_stats)
+from .planner import (is_farmable, live_categories, merge_campaigns, order_campaigns,
+                      rank_streams, stream_ok, xp_stats)
 from .watcher import Watcher
 
 log = logging.getLogger("kickfarm")
@@ -23,6 +23,8 @@ SEARCH_EVERY = 300        # look for a higher-priority campaign while farming a 
 STALL_AFTER = 20 * 60     # no drop progress for this long on one stream -> try another
 BLOCK_FOR = 2 * 3600      # how long a stalled stream is skipped
 STALL_WARN = 10 * 60      # mention it in Activity when a stream has given nothing for this long
+ELSEWHERE_SETTLE = 10 * 60  # progress this soon after switching may still be for the old stream
+ELSEWHERE_WINDOW = 20 * 60  # progress we didn't earn, seen this recently, means another device
 
 
 def _find_label(v: Any) -> Optional[str]:
@@ -41,6 +43,10 @@ def _find_label(v: Any) -> Optional[str]:
             if r:
                 return r
     return None
+
+
+def _join(names: List[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
 class Engine:
@@ -72,6 +78,11 @@ class Engine:
         self.last_watch_tick: Optional[float] = None
         self.daily_saved = 0.0
         self.unit_marks: Dict[str, Tuple[int, float]] = {}  # campaign -> (units, when they last rose)
+        self.no_stream: Dict[str, float] = {}  # campaign -> when a search last found no stream for it
+        self.elsewhere: List[Dict[str, Any]] = []  # progress this farmer didn't earn (other device)
+        self.elsewhere_warned = 0.0
+        self.watch_stopped = 0.0
+        self.explain = False  # say what the next search decided (after a settings change)
         self.last_refresh = self.last_campaigns = self.last_search = 0.0
         self.last_compact = time.time()
         self.wake = asyncio.Event()
@@ -99,13 +110,42 @@ class Engine:
         self.wake.clear()
 
     def update_settings(self, patch: Dict[str, Any]) -> None:
+        old_order = [c["id"] for c in order_campaigns(self.campaigns, self.settings.get("priority", []))]
+        old_off = set(self.settings.get("disabled", []))
         for k, v in patch.items():
             if k in store.DEFAULT_SETTINGS:
                 self.settings[k] = v
         store.save_settings(self.settings)
         self.campaigns = merge_campaigns(self.raw_campaigns, self.progress)
+        self._log_settings_change(old_order, old_off, patch)
         self.last_search = 0  # re-plan right away (priority may have changed)
         self.poke()
+
+    def _log_settings_change(self, old_order: List[str], old_off: set, patch: Dict[str, Any]) -> None:
+        names = {c["id"]: c["name"] for c in self.campaigns}
+        changed = False
+        if "disabled" in patch:
+            new_off = set(self.settings.get("disabled", []))
+            for cid in [c for c in old_order if c in new_off - old_off]:
+                self.event(f"You turned off {names.get(cid, cid)}", kind="app")
+                changed = True
+            for cid in [c for c in old_order if c in old_off - new_off]:
+                self.event(f"You turned on {names.get(cid, cid)}", kind="app")
+                changed = True
+        if "priority" in patch:
+            new_order = [c["id"] for c in order_campaigns(self.campaigns, self.settings["priority"])]
+            if new_order != old_order:
+                moved = next((cid for cid in new_order
+                              if [x for x in old_order if x != cid] == [x for x in new_order if x != cid]
+                              and old_order.index(cid) != new_order.index(cid)), None)
+                if moved:
+                    self.event(f"You moved {names.get(moved, moved)} to #{new_order.index(moved) + 1} "
+                               "in priority", kind="app")
+                else:
+                    self.event("You changed the campaign priority order", kind="app")
+                changed = True
+        if changed:
+            self.explain = True
 
     async def set_token(self, token: str) -> Dict[str, Any]:
         token = token.strip()
@@ -232,6 +272,7 @@ class Engine:
                 if units >= 0 and c["units"] > units:
                     self.stalls.pop(c["id"], None)
                     self.event(self._progress_msg(c, c["units"] - units), kind="drops")
+                    self._check_elsewhere(c, now)
         ids = {c["id"]: c for c in self.campaigns}
         if self.seen_campaigns is not None:
             for cid in ids.keys() - self.seen_campaigns:
@@ -334,6 +375,36 @@ class Engine:
                               "image": image, "rarity": rarity})
         store.write_json("wins.json", list(self.wins))
 
+    def _check_elsewhere(self, c: Dict[str, Any], now: float) -> None:
+        """Progress on a campaign this farmer isn't watching means another device on the same
+        Kick account is watching it. Kick credits one stream at a time, so they compete."""
+        t = self.target
+        if t:
+            if t.get("campaign_id") == c["id"] or now - t["since"] < ELSEWHERE_SETTLE:
+                return
+            cat = c["category"]["id"]
+            if cat is not None and int(cat) in t.get("category_ids", []):
+                return  # the stream we're watching may count for this campaign too
+        elif now - self.watch_stopped < ELSEWHERE_SETTLE:
+            return
+        self.elsewhere = [e for e in self.elsewhere if now - e["ts"] < ELSEWHERE_WINDOW]
+        self.elsewhere.append({"ts": now, "campaign": c["name"]})
+        if len(self.elsewhere) >= 2 and now - self.elsewhere_warned > 3600:
+            self.elsewhere_warned = now
+            here = (f"this farmer is watching {t['slug']} ({t['category']})" if t
+                    else "this farmer isn't watching anything")
+            self.event(f"{c['name']} is gaining progress, but {here}. Another device signed in "
+                       "to this Kick account is watching too (Kick Farmer on another computer, or "
+                       "Kick in a browser or app). Kick credits one stream at a time, so they take "
+                       "credit from each other - run Kick Farmer on one computer per account",
+                       "warn", kind="account")
+
+    def other_device(self, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """The latest progress we didn't earn, if it's recent and happened more than once."""
+        now = now if now is not None else time.time()
+        recent = [e for e in self.elsewhere if now - e["ts"] < ELSEWHERE_WINDOW]
+        return recent[-1] if len(recent) >= 2 else None
+
     def _progress_msg(self, c: Dict[str, Any], gained: int) -> str:
         nxt = next((r for r in c["rewards"] if not r.get("claimed")), None)
         where = f" on {self.target['slug']}" if self.target and \
@@ -404,7 +475,9 @@ class Engine:
         if cur:  # is the current stream still worth watching?
             reason = None
             if cur.get("campaign_id") and not cur_c:
-                reason = "campaign finished or disabled"
+                reason = ("you turned off " + cur.get("campaign", "its campaign")
+                          if cur["campaign_id"] in self.settings.get("disabled", [])
+                          else (cur.get("campaign") or "its campaign") + " is finished or no longer farmable")
             else:
                 info = await self.api.channel_info(cur["slug"])
                 cat = cur_c["category"]["id"] if cur_c else None
@@ -418,7 +491,13 @@ class Engine:
             if not reason and cur_c:
                 units, since = self.unit_marks.get(cur_c["id"], (0, now))
                 quiet = now - max(since, cur["since"])
-                if quiet > STALL_AFTER:
+                if quiet > STALL_AFTER and self.other_device(now):
+                    if not cur.get("blamed_other"):
+                        cur["blamed_other"] = True
+                        self.event(f"No {cur_c['name']} progress on {cur['slug']}, but Kick is "
+                                   "crediting another device on this account, so the channel isn't "
+                                   "the problem - staying on it", "warn", kind="stream")
+                elif quiet > STALL_AFTER:
                     # Kick doesn't credit some channels even when they look eligible: skip this
                     # one for a while and try another. The campaign itself stays in rotation.
                     self.blocked[cur["slug"]] = now + BLOCK_FOR
@@ -450,12 +529,30 @@ class Engine:
             for c in farm[:limit]:
                 found = await self.find_stream(c)
                 if found:
+                    self.no_stream.pop(c["id"], None)
                     slug, info = found
                     why = f"drops: {c['name']}"
                     if cur:
                         self.event(f"{c['name']} is live and ranks higher - switching to it", kind="drops")
+                    self.explain = False
                     await self._start_watch(slug, info, c, why)
                     return
+                self.no_stream[c["id"]] = now
+            if self.explain:
+                self.explain = False
+                skipped = [c["name"] for c in farm[:limit]]
+                if cur and skipped:
+                    self.event(f"Staying on {cur['slug']} ({cur.get('campaign') or 'XP only'}): "
+                               f"no live stream right now earns {_join(skipped)}. "
+                               f"Checking again every {SEARCH_EVERY // 60} min", kind="stream")
+                elif cur and cur_c:
+                    self.event(f"{cur_c['name']} is still your top campaign - staying on "
+                               f"{cur['slug']}", kind="stream")
+                elif not cur and skipped:
+                    self.event(f"No live stream right now earns {_join(skipped)}", kind="stream")
+        elif searching and self.explain and not farm:
+            self.explain = False
+            self.event("None of your turned-on campaigns can be farmed right now", kind="stream")
         if cur:
             self.status = "farming" if cur_c else "watching"
             return
@@ -478,7 +575,8 @@ class Engine:
         self.target = {
             "slug": slug, "channel_id": info["id"], "livestream_id": int(ls["id"]),
             "title": ls.get("session_title"), "viewers": ls.get("viewer_count"),
-            "category": ", ".join(n for n in cats if n), "campaign_id": c["id"] if c else None,
+            "category": ", ".join(n for n in cats if n), "category_ids": live_categories(info),
+            "campaign_id": c["id"] if c else None,
             "campaign": c["name"] if c else None, "since": time.time(), "reason": reason,
             "thumb": (ls.get("thumbnail") or {}).get("url"),
             "avatar": ((info.get("user") or {}).get("profile_pic")),
@@ -490,6 +588,7 @@ class Engine:
     async def _stop_watch(self) -> None:
         if self.watcher:
             await self.watcher.stop()
+            self.watch_stopped = time.time()
         self.watcher, self.target = None, None
 
     # ---------- dashboard ----------
@@ -511,13 +610,15 @@ class Engine:
                                active_target=bool(self.target and
                                                   self.target.get("campaign_id") == c["id"]),
                                stalled_since=self.unit_marks.get(c["id"], (0, None))[1],
-                               stalls=self.stalls.get(c["id"], 0))
+                               stalls=self.stalls.get(c["id"], 0),
+                               no_stream_at=self.no_stream.get(c["id"]))
                           for c in camps],
             "daily": daily, "challenges": self.challenges, "streak": self.streak,
             "xp": xp_stats(self.xp, now),
             "xp_series": [[s["ts"], s["total_xp"]] for s in self.xp if s["ts"] > now - 7 * 86400],
             "events": list(self.events)[-300:][::-1], "wins": list(self.wins)[:60],
             "blocked": {k: v for k, v in self.blocked.items() if v > now},
+            "other_device": self.other_device(now),
             "settings": self.settings, "login": self.login_state,
             "next_refresh": self.last_refresh + REFRESH_EVERY,
         }

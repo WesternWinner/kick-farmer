@@ -58,6 +58,8 @@ main{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
 .tag.ok{color:var(--accent);border-color:rgba(74,222,128,.35)}
 .tag.warn{color:var(--warn);border-color:rgba(251,191,36,.35)}
 .tag.bad{color:var(--bad);border-color:rgba(248,113,113,.35)}
+.notice{font-size:13px;line-height:1.45;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.notice.warn{border-color:rgba(251,191,36,.45)}.notice.warn b{color:var(--warn)}
 .ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--panel2) 0);display:grid;place-items:center;flex:none}
 .ring>div{width:74px;height:74px;border-radius:50%;background:var(--panel);display:grid;place-items:center;text-align:center;line-height:1.1}
 .tabs{display:flex;gap:4px;margin:22px 0 12px;border-bottom:1px solid var(--line);overflow-x:auto}
@@ -256,15 +258,22 @@ function render() {
   if (tab === "settings" && !document.activeElement?.closest?.("#settings")) renderSettings();
 }
 
+function otherDevice() {
+  const o = S.other_device;
+  return o ? `<div class="notice warn" style="margin-bottom:12px"><b>Another device is using this Kick account.</b>
+    ${esc(o.campaign)} is getting the credit from somewhere else. Kick credits one stream at a time,
+    so run Kick Farmer on just one computer per account.</div>` : "";
+}
+
 function renderNow() {
   const t = S.target, w = S.watch;
   if (!t) {
     const msg = S.status === "paused" ? "Paused." : S.status === "login_required" ? "Waiting for sign-in." :
       "No stream right now. The farmer checks again every minute.";
-    put($("#now"), `<p class="muted">${msg}</p>`); return;
+    put($("#now"), `${otherDevice()}<p class="muted">${msg}</p>`); return;
   }
   const next = w && w.last_event ? Math.max(0, S.interval - (S.now - w.last_event)) : null;
-  put($("#now"), `
+  put($("#now"), `${otherDevice()}
     <div class="now">
       <img class="thumb" src="${esc(t.thumb || "")}" alt="" onerror="this.style.visibility='hidden'">
       <div style="min-width:0">
@@ -362,10 +371,14 @@ $("#xpRange").onchange = drawChart;
 function renderCampaigns() {
   const el = $("#campaigns");
   if (!S.campaigns.length) { put(el, `<div class="empty">No active drop campaigns right now. The list refreshes every 15 minutes.</div>`); return; }
+  const active = S.campaigns.findIndex(c => c.active_target);
   put(el, S.campaigns.map((c, i) => {
     const total = Math.max(...c.rewards.map(r => r.required), 1), p = Math.min(100, c.units / total * 100);
     const tags = [];
     if (c.active_target) tags.push(`<span class="tag ok">● farming now</span>`);
+    else if (c.disabled) tags.push(`<span class="tag">turned off</span>`);
+    else if (c.farmable && active >= 0 && i > active) tags.push(`<span class="tag" title="The farmer works down the list: it farms the highest campaign that has a live stream.">waiting for #${active + 1}</span>`);
+    else if (c.farmable && c.no_stream_at && S.now - c.no_stream_at < 1200) tags.push(`<span class="tag warn" title="The farmer looked for a live stream that earns this campaign and found none. It checks again every 5 minutes.">no live stream found · checked ${dur(S.now - c.no_stream_at)} ago</span>`);
     if (c.stalls >= 2) tags.push(`<span class="tag warn" title="Kick gave no progress on the last ${c.stalls} channels the farmer tried. It keeps trying others; see Activity.">no progress on ${c.stalls} channels in a row</span>`);
     if (c.complete) tags.push(`<span class="tag ok">all claimed</span>`);
     else if (!c.started) tags.push(`<span class="tag">starts in ${dur(c.starts_at - S.now)}</span>`);

@@ -162,6 +162,77 @@ class EngineSwitching(unittest.TestCase):
         self.assertIsNone(self.e.api.token)
         self.assertEqual(self.e.status, "login_required")
 
+    def _msgs(self):
+        return [e["msg"] for e in self.e.events]
+
+    def test_settings_changes_are_explained(self):
+        camps = self.e.campaigns
+        orig, eng.merge_campaigns = eng.merge_campaigns, lambda raw, prog: camps
+        try:
+            self.api.live = {"b1": (2, 10)}
+            run(self.e.ensure_target())
+            self.e.update_settings({"priority": ["B", "A"]})
+            self.assertIn("You moved B to #1 in priority", self._msgs())
+            run(self.e.ensure_target())
+            self.assertIn("B is still your top campaign - staying on b1", self._msgs())
+            self.e.update_settings({"priority": ["A", "B"]})
+            self.assertIn("You moved A to #1 in priority", self._msgs())
+            run(self.e.ensure_target())
+            self.assertEqual(self.e.target["slug"], "b1")
+            self.assertIn("Staying on b1 (B): no live stream right now earns A", self._msgs()[-1])
+            self.assertIn("A", self.e.no_stream)
+            n = len(self.e.events)
+            self.e.last_search = 0
+            run(self.e.ensure_target())             # later searches stay quiet
+            self.assertEqual(len(self.e.events), n)
+            self.e.update_settings({"disabled": ["B"]})
+            self.assertIn("You turned off B", self._msgs())
+            run(self.e.ensure_target())
+            self.assertIn("Leaving b1: you turned off B", self._msgs())
+        finally:
+            eng.merge_campaigns = orig
+
+    def test_other_device_on_same_account_is_detected(self):
+        self.api.live = {"a1": (1, 20), "a2": (1, 21)}
+        run(self.e.ensure_target())
+        slug = self.e.target["slug"]
+        self.e.target["since"] -= eng.STALL_AFTER + 60
+        b = self.e.campaigns[1]                     # B (another game) gains progress twice
+        now = time.time()
+        self.e._check_elsewhere(b, now - 300)
+        self.assertIsNone(self.e.other_device(now))  # once could be lag
+        self.e._check_elsewhere(b, now)
+        self.assertEqual(self.e.other_device(now)["campaign"], "B")
+        self.assertEqual(self.e.events[-1]["kind"], "account")
+        self.assertIn("Another device signed in to this Kick account", self.e.events[-1]["msg"])
+        # A's lack of progress isn't the channel's fault: don't skip it
+        self.e.unit_marks["A"] = (0, now - eng.STALL_AFTER - 60)
+        run(self.e.ensure_target())
+        self.assertEqual(self.e.target["slug"], slug)
+        self.assertNotIn(slug, self.e.blocked)
+        self.assertIn("crediting another device", self.e.events[-1]["msg"])
+        self.assertIsNotNone(self.e.snapshot()["other_device"])
+
+    def test_progress_from_the_watched_category_is_ours(self):
+        self.api.live = {"b1": (2, 10)}
+        self.e.settings["disabled"] = ["A", "B"]     # watching b1 for XP only
+        run(self.e.ensure_target())
+        self.assertIsNone(self.e.target["campaign_id"])
+        self.e.target["since"] -= 3600
+        for dt in (300, 0):
+            self.e._check_elsewhere(self.e.campaigns[1], time.time() - dt)
+        self.assertIsNone(self.e.other_device())
+        self.e._check_elsewhere(self.e.campaigns[0], time.time() - 300)  # A: not this category
+        self.e._check_elsewhere(self.e.campaigns[0], time.time())
+        self.assertIsNotNone(self.e.other_device())
+
+    def test_switching_recently_is_not_another_device(self):
+        self.api.live = {"a1": (1, 20)}
+        run(self.e.ensure_target())                 # just started: old stream's credit may trail in
+        for dt in (300, 0):
+            self.e._check_elsewhere(self.e.campaigns[1], time.time() - dt)
+        self.assertIsNone(self.e.other_device())
+
     def tearDown(self):
         run(self.e._stop_watch())
 
