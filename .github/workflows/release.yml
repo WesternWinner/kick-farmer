@@ -61,21 +61,33 @@ jobs:
       - name: Screenshot the dashboard window (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 6
         continue-on-error: true
         run: |
           $env:APPDATA = Join-Path $env:RUNNER_TEMP "kf-shot"
-          Start-Process "dist/Kick Farmer/Kick Farmer.exe"
+          $exe = (Resolve-Path "dist/Kick Farmer/Kick Farmer.exe").Path
+          Write-Host "starting tray"
+          $t = Start-Process -FilePath $exe -PassThru
           Start-Sleep 15
-          Start-Process "dist/Kick Farmer/Kick Farmer.exe"   # second launch opens the window
+          Write-Host "tray running: $(-not $t.HasExited)"
+          Write-Host "opening window"
+          $w = Start-Process -FilePath $exe -ArgumentList "window" -PassThru
           Start-Sleep 30
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("window-shot.png")
-          Get-Content "$env:APPDATA/kickfarm/window.log" -ErrorAction SilentlyContinue
+          Write-Host "window running: $(-not $w.HasExited)"
+          $job = Start-Job -ScriptBlock {
+            param($out)
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($out)
+            "saved $($b.Width)x$($b.Height)"
+          } -ArgumentList (Join-Path $PWD "window-shot.png")
+          if (Wait-Job $job -Timeout 60) { Receive-Job $job } else { Write-Host "screenshot timed out" }
+          Write-Host "--- window.log"; Get-Content "$env:APPDATA/kickfarm/window.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          Write-Host "--- kickfarm.log"; Get-Content "$env:APPDATA/kickfarm/kickfarm.log" -ErrorAction SilentlyContinue | Select-Object -Last 15
           Get-Process "Kick Farmer" -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host "done"
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
