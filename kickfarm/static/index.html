@@ -381,11 +381,16 @@ button.iconkey .ico{width:14px;height:14px}
 .winkeys button.close:hover{background:linear-gradient(180deg,#e0533f,#c63d2b);color:#fff;border-color:#b23424}
 
 /* thin scroll bar that only shows while scrolling (or when the mouse is on it) */
-::-webkit-scrollbar{width:8px;height:8px;background:transparent}
-::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
-::-webkit-scrollbar-thumb{border-radius:99px;border:2px solid transparent;background-clip:padding-box;background-color:transparent}
-.scrolling ::-webkit-scrollbar-thumb,.scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--muted) 45%,transparent)}
-::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--muted) 65%,transparent)}
+/* The window engines' own bars take up width and don't reliably fade, so they're hidden and
+   drawn ones float over the page instead (see "scroll bars" in the script). */
+::-webkit-scrollbar{width:0;height:0;background:transparent}
+html,body,.side,.content{scrollbar-width:none}
+.sbar{position:fixed;width:12px;z-index:30;display:none}
+.sbar.on{display:block}
+.sbar i{position:absolute;right:2px;width:6px;border-radius:99px;background:color-mix(in srgb,var(--muted) 45%,transparent);
+  opacity:0;transition:opacity .35s}
+.sbar.show i,.sbar:hover i,.sbar.drag i{opacity:1;transition:opacity .1s}
+.sbar:hover i,.sbar.drag i{background:color-mix(in srgb,var(--muted) 70%,transparent)}
 
 /* ---- slim top strip, pinned console ---- */
 header{padding:6px 16px;gap:8px;min-height:44px}
@@ -456,8 +461,6 @@ button.addacct:active{transform:none;box-shadow:none}
   .layout{height:100%}
   .side{position:static;top:auto;max-height:none;height:100%;box-sizing:border-box;overflow-y:auto;padding:16px 0;border-radius:0}
   /* the panel keeps a fixed width; its scroll bar (short windows only) uses the gap beside it */
-  .side{width:calc(100% + 10px);margin-right:-10px}
-  .side > .tabs,.side > .console{width:372px;box-sizing:border-box}
   .content{height:100%;box-sizing:border-box;overflow-y:auto;padding:16px 6px 48px 0;margin-right:-6px}
 }
 </style>
@@ -1101,11 +1104,65 @@ $("#themeBtn").onclick = () => { localStorage.setItem("theme", darkNow() ? "ligh
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paintTheme);
 paintTheme();
 // the scroll bar shows while scrolling and fades a second after
-let scrollT;
-addEventListener("scroll", () => {
-  document.documentElement.classList.add("scrolling"); clearTimeout(scrollT);
-  scrollT = setTimeout(() => document.documentElement.classList.remove("scrolling"), 1000);
+// ---- scroll bars: one drawn bar per scrolling area, shown while it scrolls or under the mouse
+const BARS = [];
+function addBar(getEl, edgeRight) {
+  const bar = document.createElement("div"); bar.className = "sbar"; bar.innerHTML = "<i></i>";
+  document.body.appendChild(bar);
+  const b = {bar, thumb: bar.firstChild, getEl, edgeRight, hideT: 0};
+  BARS.push(b);
+  // wheel over the bar scrolls what's under it
+  bar.addEventListener("wheel", e => { const el = getEl(); if (el) { el.scrollTop += e.deltaY; e.preventDefault(); } }, {passive: false});
+  // drag the thumb
+  b.thumb.addEventListener("mousedown", e => {
+    const el = getEl(); if (!el) return; e.preventDefault(); e.stopPropagation();
+    const y0 = e.clientY, t0 = el.scrollTop, track = bar.clientHeight - b.thumb.offsetHeight;
+    const ratio = track > 0 ? (el.scrollHeight - el.clientHeight) / track : 0;
+    bar.classList.add("drag");
+    const move = m => { el.scrollTop = t0 + (m.clientY - y0) * ratio; };
+    const up = () => { bar.classList.remove("drag"); removeEventListener("mousemove", move); removeEventListener("mouseup", up); };
+    addEventListener("mousemove", move); addEventListener("mouseup", up);
+  });
+  // click the track: page up / down
+  bar.addEventListener("mousedown", e => {
+    if (e.target !== bar) return; const el = getEl(); if (!el) return;
+    el.scrollTop += (e.clientY < b.thumb.getBoundingClientRect().top ? -1 : 1) * el.clientHeight * .9;
+  });
+  return b;
+}
+function placeBar(b) {
+  const el = b.getEl();
+  const over = el ? el.scrollHeight - el.clientHeight : 0;
+  if (!el || over < 2) { b.bar.classList.remove("on"); return; }
+  const doc = el === document.scrollingElement, r = doc ? {top: 0, bottom: innerHeight, right: innerWidth} : el.getBoundingClientRect();
+  const top = Math.max(r.top, doc ? 0 : $("header").getBoundingClientRect().bottom), h = Math.min(r.bottom, innerHeight) - top;
+  const right = b.edgeRight ? innerWidth : r.right;
+  // the page's bar hugs the window edge; the panel's sits in the gap just right of the panel
+  Object.assign(b.bar.style, {top: top + 4 + "px", height: Math.max(0, h - 8) + "px", left: (b.edgeRight ? right - 12 : right + 1) + "px"});
+  const th = Math.max(28, (h - 8) * el.clientHeight / el.scrollHeight);
+  b.thumb.style.height = th + "px";
+  b.thumb.style.top = (h - 8 - th) * Math.min(1, el.scrollTop / over) + "px";
+  b.bar.classList.add("on");
+}
+let barFrame = 0;
+const placeBars = () => { if (!barFrame) barFrame = requestAnimationFrame(() => { barFrame = 0; BARS.forEach(placeBar); }); };
+const wide = () => matchMedia("(min-width:981px)").matches;
+addBar(() => wide() ? $(".side") : null, false);
+addBar(() => wide() ? $(".content") : null, true);       // against the window's right edge
+addBar(() => wide() ? null : document.scrollingElement, true);
+addEventListener("scroll", e => {
+  const el = e.target === document ? document.scrollingElement : e.target;
+  BARS.forEach(b => { if (b.getEl() === el) {
+    b.bar.classList.add("show"); clearTimeout(b.hideT);
+    b.hideT = setTimeout(() => b.bar.classList.remove("show"), 900);
+  } });
+  placeBars();
 }, {passive: true, capture: true});
+addEventListener("resize", placeBars);
+// content growing or shrinking (tabs switching, inventory loading) moves the bars too
+const barRO = new ResizeObserver(placeBars);
+document.querySelectorAll(".side > *, .content > section, main").forEach(el => barRO.observe(el));
+addEventListener("load", placeBars);
 // Window with no title bar (Mac and Windows): drag it by the empty parts of the top row
 const chrome = document.documentElement.classList;
 if (chrome.contains("macchrome") || chrome.contains("winchrome")) {
