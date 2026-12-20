@@ -14,10 +14,16 @@ DROPS_TITLE = re.compile(r"drops?\s*(on|enabled|active)|\bdrops\b", re.I)
 def parse_ts(s: Optional[str]) -> Optional[float]:
     if not s:
         return None
+    s = s.strip().replace("Z", "+00:00")
+    # Kick trims trailing zeros ("53.78619"); Python before 3.11 only reads 3 or 6 digits
+    s = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s, count=1)
     try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+        dt = datetime.fromisoformat(s)
     except ValueError:
         return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
 
 
 def merge_campaigns(campaigns: List[Dict[str, Any]], progress: List[Dict[str, Any]],

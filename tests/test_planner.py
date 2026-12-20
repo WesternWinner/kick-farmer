@@ -78,5 +78,17 @@ class Planner(unittest.TestCase):
         self.assertAlmostEqual(st["eta_next_s"], 7200.0)
 
 
+
+class Timestamps(unittest.TestCase):
+    def test_kick_time_formats(self):
+        from kickfarm.planner import parse_ts
+        base = parse_ts("2026-10-25T10:02:53Z")
+        self.assertAlmostEqual(parse_ts("2026-10-25T10:02:53.78619Z"), base + 0.78619, places=4)
+        self.assertAlmostEqual(parse_ts("2026-10-25T10:02:53.7Z"), base + 0.7, places=4)
+        self.assertAlmostEqual(parse_ts("2026-10-25T10:02:53.123456789Z"), base + 0.123456, places=4)
+        self.assertEqual(parse_ts("2026-10-25T10:02:53+00:00"), base)
+        self.assertIsNone(parse_ts("soon"))
+
+
 if __name__ == "__main__":
     unittest.main()

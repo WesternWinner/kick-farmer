@@ -5,86 +5,154 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kick Farmer</title>
 <style>
+/* Kick Farmer: a small instrument. Warm cream body, raised panels with a 1px top edge and a
+   short contact shadow, recessed screens for live content. Data stays flat and sharp.
+   Colour means something: green = farming/OK, orange = the one needle, red = a problem. */
 :root{
-  --bg:#0d0f10;--panel:#15181a;--panel2:#1c2023;--line:#2a2f33;--text:#e9eef0;--muted:#8d979c;
-  --accent:#4ade80;--accent-ink:#06210f;--warn:#fbbf24;--bad:#f87171;--info:#60a5fa;
-  --r:12px;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
-  --common:#9ca3af;--uncommon:#4ade80;--rare:#60a5fa;--epic:#c084fc;--legendary:#fbbf24;--mythic:#f472b6;
+  --bg:#ece7dd;--body:#f4f0e8;--panel:#f8f5ef;--panel2:#ebe6dc;--well:#e4ded2;--line:#d8d1c3;--line2:#c9c1b1;
+  --text:#22201c;--muted:#7b7468;--faint:#a39b8d;
+  --accent:#23935a;--accent-ink:#fff;--accent-soft:rgba(35,147,90,.12);
+  --needle:#ee6a1f;--warn:#c7851a;--bad:#d6402f;--info:#2f74c8;--stream:#7a5cc4;
+  --edge:rgba(255,255,255,.9);--shade:rgba(60,48,30,.14);--shade2:rgba(60,48,30,.07);
+  --key:#f3efe7;--key-dark:#2a2825;--key-dark-ink:#f4f0e8;
+  --r:14px;--font:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --common:#868b93;--uncommon:#23935a;--rare:#2f74c8;--epic:#d6402f;--legendary:#c98f0a;--mythic:#cf3f8a;
+  --common-rgb:134,139,147;--uncommon-rgb:35,147,90;--rare-rgb:47,116,200;--epic-rgb:214,64,47;--legendary-rgb:201,143,10;--mythic-rgb:207,63,138;
+  color-scheme:light;
 }
+:root[data-theme=dark]{
+  --bg:#121314;--body:#1a1b1d;--panel:#202224;--panel2:#26282b;--well:#141516;--line:#2f3236;--line2:#3a3e43;
+  --text:#ecebe7;--muted:#9a978f;--faint:#6d6a64;
+  --accent:#3fcf7f;--accent-ink:#06210f;--accent-soft:rgba(63,207,127,.12);
+  --needle:#ff7a2e;--warn:#f0b13a;--bad:#ff5a4a;--info:#6aa8f5;--stream:#a990ef;
+  --edge:rgba(255,255,255,.07);--shade:rgba(0,0,0,.45);--shade2:rgba(0,0,0,.25);
+  --key:#2a2c2f;--key-dark:#e9e6df;--key-dark-ink:#1a1b1d;
+  --common:#a3a8b0;--uncommon:#3fcf7f;--rare:#6aa8f5;--epic:#ff5a4a;--legendary:#f0b13a;--mythic:#f472b6;
+  --common-rgb:163,168,176;--uncommon-rgb:63,207,127;--rare-rgb:106,168,245;--epic-rgb:255,90,74;--legendary-rgb:240,177,58;--mythic-rgb:244,114,182;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#121314;--body:#1a1b1d;--panel:#202224;--panel2:#26282b;--well:#141516;--line:#2f3236;--line2:#3a3e43;
+  --text:#ecebe7;--muted:#9a978f;--faint:#6d6a64;
+  --accent:#3fcf7f;--accent-ink:#06210f;--accent-soft:rgba(63,207,127,.12);
+  --needle:#ff7a2e;--warn:#f0b13a;--bad:#ff5a4a;--info:#6aa8f5;--stream:#a990ef;
+  --edge:rgba(255,255,255,.07);--shade:rgba(0,0,0,.45);--shade2:rgba(0,0,0,.25);
+  --key:#2a2c2f;--key-dark:#e9e6df;--key-dark-ink:#1a1b1d;
+  --common:#a3a8b0;--uncommon:#3fcf7f;--rare:#6aa8f5;--epic:#ff5a4a;--legendary:#f0b13a;--mythic:#f472b6;
+  --common-rgb:163,168,176;--uncommon-rgb:63,207,127;--rare-rgb:106,168,245;--epic-rgb:255,90,74;--legendary-rgb:240,177,58;--mythic-rgb:244,114,182;
+  color-scheme:dark;
+}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font)}
-a{color:var(--accent)}
-button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:6px 12px}
-button:hover{border-color:#3b4248}
-button.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
-button.ghost{background:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:2px}
+.mono,.big,.stat b,.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+/* keys: raised, 1px top edge, short shadow; pressed = sunk */
+button,a.btn{font:inherit;font-size:13px;font-weight:600;cursor:pointer;border-radius:9px;border:1px solid var(--line2);
+  background:linear-gradient(180deg,var(--key),var(--panel2));color:var(--text);padding:6px 13px;
+  box-shadow:inset 0 1px 0 var(--edge),0 1px 0 var(--line),0 2px 3px var(--shade2);transition:transform .06s,box-shadow .06s}
+button:hover{border-color:var(--faint)}
+button:active,button.on:active{transform:translateY(1px);box-shadow:inset 0 1px 2px var(--shade),0 0 0 var(--line)}
+button.primary,a.btn.primary{background:linear-gradient(180deg,#34a96b,var(--accent));color:#fff;border-color:rgba(0,0,0,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 rgba(0,0,0,.12),0 2px 4px var(--shade)}
+button.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--muted)}
+button.ghost:hover{color:var(--text);background:var(--panel2)}
 button:disabled{opacity:.5;cursor:default}
-input[type=text],input[type=search],textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
-select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 20px;background:rgba(13,15,16,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.brand{font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
-.brand i{width:10px;height:10px;border-radius:3px;background:var(--accent);display:inline-block}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line)}
-.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
-.pill.farming .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
-.pill.watching .dot{background:var(--info)}
-.pill.paused .dot,.pill.idle .dot{background:var(--warn)}
-.pill.login_required .dot{background:var(--bad)}
+a.btn{display:inline-block;text-decoration:none;padding:7px 13px}
+
+input[type=text],input[type=search],textarea,select{font:inherit;font-size:13px;color:var(--text);background:var(--well);
+  border:1px solid var(--line);border-radius:9px;padding:7px 11px;width:100%;box-shadow:inset 0 1px 2px var(--shade2)}
+select{width:auto;padding:6px 28px 6px 10px;appearance:none;-webkit-appearance:none;cursor:pointer;
+  background:var(--key) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b7468' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
+  box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade2)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent-soft);outline-offset:1px;border-color:var(--accent)}
+
+/* the device's top strip: nameplate + status LED */
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 22px;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);flex-wrap:wrap}
+@supports not (background:color-mix(in srgb,red,blue)){header{background:var(--bg)}}
 .spacer{flex:1}
-.user{display:flex;align-items:center;gap:8px;color:var(--muted)}
-.user img{width:26px;height:26px;border-radius:50%}
-main{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
-.grid{display:grid;grid-template-columns:1.25fr 1fr 1.15fr;gap:14px}
+.user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.user img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 2px var(--panel),0 1px 3px var(--shade)}
+
+main{max-width:1240px;margin:0 auto;padding:20px 22px 64px}
+.grid{display:grid;grid-template-columns:1.15fr 1.25fr 1fr;gap:16px}
 @media (max-width:980px){.grid{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
-.card h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
-.card h3 .right{margin-left:auto;text-transform:none;letter-spacing:0}
+
+/* panels: the raised bezel */
+.card{background:linear-gradient(180deg,var(--panel),var(--body));border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 18px;min-width:0;
+  box-shadow:inset 0 1px 0 var(--edge),0 1px 0 var(--line),0 3px 6px var(--shade2)}
+.card h3{margin:0 0 12px;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 .right{margin-left:auto;text-transform:none;letter-spacing:0;font-family:var(--font);font-size:12px}
 .big{font-size:22px;font-weight:700}
 .muted{color:var(--muted)}
 .small{font-size:12px}
 .row{display:flex;align-items:center;gap:10px}
-.bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}
+
+/* meters: a recessed track, a flat fill */
+.bar{height:8px;border-radius:99px;background:var(--well);overflow:hidden;box-shadow:inset 0 1px 2px var(--shade)}
 .bar>i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .6s}
 .bar.thin{height:5px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.stat{background:var(--panel2);border-radius:8px;padding:8px 10px}
+
+/* readouts: small sunk wells with mono numbers */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stat{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:inset 0 1px 2px var(--shade2)}
 .stat b{display:block;font-size:16px}
-.stat span{font-size:11px;color:var(--muted)}
-.now{display:flex;gap:12px}
-.now img.thumb{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--panel2);flex:none}
+.stat span{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+
+/* now watching: the screen */
+.now{display:flex;gap:14px}
+.now img.thumb{width:156px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#111;flex:none;
+  border:3px solid var(--key-dark);box-shadow:0 0 0 1px var(--line2),0 2px 4px var(--shade)}
 @media (max-width:520px){.now{flex-direction:column}.now img.thumb{width:100%}}
-.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.tag.ok{color:var(--accent);border-color:rgba(74,222,128,.35)}
-.tag.warn{color:var(--warn);border-color:rgba(251,191,36,.35)}
-.tag.bad{color:var(--bad);border-color:rgba(248,113,113,.35)}
-.notice{font-size:13px;line-height:1.45;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
-.notice.warn{border-color:rgba(251,191,36,.45)}.notice.warn b{color:var(--warn)}
-.ring{--p:0;width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--panel2) 0);display:grid;place-items:center;flex:none}
-.ring>div{width:74px;height:74px;border-radius:50%;background:var(--panel);display:grid;place-items:center;text-align:center;line-height:1.1}
-.tabs{display:flex;gap:4px;margin:22px 0 12px;border-bottom:1px solid var(--line);overflow-x:auto}
-.tabs button{border:0;background:none;border-bottom:2px solid transparent;border-radius:0;padding:10px 14px;color:var(--muted);font-weight:600;white-space:nowrap}
-.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--panel2);
+  border:1px solid var(--line);color:var(--muted);white-space:nowrap;text-decoration:none}
+.tag.ok{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line));background:var(--accent-soft)}
+.tag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
+.tag.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.notice{font-size:13px;line-height:1.45;padding:10px 12px;border-radius:10px;background:var(--well);border:1px solid var(--line);box-shadow:inset 0 1px 2px var(--shade2)}
+.notice.warn{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}.notice.warn b{color:var(--warn)}
+
+/* the daily-reward gauge: the one tactile instrument */
+.gauge{width:138px;flex:none;border-radius:14px;padding:8px 8px 6px;background:linear-gradient(180deg,var(--key),var(--panel2));
+  border:1px solid var(--line2);box-shadow:inset 0 1px 0 var(--edge),0 1px 0 var(--line),0 3px 5px var(--shade)}
+.gauge .face{border-radius:9px;background:var(--well);box-shadow:inset 0 1px 3px var(--shade);padding:4px 4px 6px;text-align:center}
+.gauge svg{display:block;width:100%}
+.gauge .read{font-family:var(--mono);font-size:15px;font-weight:700;margin-top:-6px}
+.gauge .read span{font-size:10px;color:var(--muted);font-weight:500}
+
+/* tabs: a row of keys */
+.tabs{display:flex;gap:6px;margin:26px 0 14px;overflow-x:auto;padding:4px;border-radius:12px;background:var(--well);border:1px solid var(--line);
+  box-shadow:inset 0 1px 2px var(--shade2);width:max-content;max-width:100%}
+.tabs button{border:1px solid transparent;background:transparent;box-shadow:none;border-radius:8px;padding:7px 14px;color:var(--muted);white-space:nowrap}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{color:var(--text);background:linear-gradient(180deg,var(--key),var(--panel));border-color:var(--line2);
+  box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade)}
 [hidden]{display:none !important}
-.tabs .newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:6px;vertical-align:middle}
-a.btn{display:inline-block;text-decoration:none;padding:7px 12px;border-radius:8px;font-weight:600}
-a.btn.primary{background:var(--accent);color:var(--accent-ink)}
-.tabs .count{font-size:11px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:4px}
-.camp{display:grid;grid-template-columns:28px 56px 1fr auto;gap:12px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin-bottom:10px}
-.camp.target{border-color:rgba(74,222,128,.6);box-shadow:0 0 0 1px rgba(74,222,128,.25) inset}
+.tabs .newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--needle);margin-left:6px;vertical-align:middle;box-shadow:0 0 5px var(--needle)}
+.tabs .count{font-family:var(--mono);font-size:10px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:5px;border:1px solid var(--line)}
+
+/* campaigns */
+.camp{display:grid;grid-template-columns:30px 56px 1fr auto;gap:14px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);
+  background:linear-gradient(180deg,var(--panel),var(--body));margin-bottom:10px;box-shadow:inset 0 1px 0 var(--edge),0 2px 4px var(--shade2)}
+.camp.target{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));box-shadow:inset 0 1px 0 var(--edge),0 0 0 3px var(--accent-soft),0 2px 4px var(--shade2)}
 .camp.off{opacity:.55}
 .camp.drag{opacity:.4}
-.camp.over{border-top:2px solid var(--accent)}
-.handle{cursor:grab;color:var(--muted);text-align:center;user-select:none;font-weight:700}
+.camp.over{box-shadow:inset 0 3px 0 var(--accent)}
+.handle{cursor:grab;color:var(--faint);text-align:center;user-select:none;font-weight:700;line-height:1.1}
 .handle .num{display:block;font-size:16px;color:var(--text)}
-.camp img.game{width:56px;height:74px;object-fit:cover;border-radius:6px;background:var(--panel2)}
+.camp img.game{width:56px;height:74px;object-fit:cover;border-radius:7px;background:var(--panel2);box-shadow:0 0 0 1px var(--line),0 2px 4px var(--shade)}
 .camp .title{font-weight:650;font-size:15px}
 .rewards{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.rw{display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:220px}
-.rw img{width:36px;height:36px;object-fit:contain;border-radius:4px;flex:none;background:#0003}
+.rw{display:flex;gap:8px;align-items:center;background:var(--well);border:1px solid var(--line);border-radius:9px;padding:6px 8px;width:220px;box-shadow:inset 0 1px 2px var(--shade2)}
+.rw img{width:36px;height:36px;object-fit:contain;border-radius:5px;flex:none;background:var(--panel)}
 .rw .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rw.claimed{border-color:rgba(74,222,128,.35)}
-.ctrls{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.rw.claimed{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.ctrls{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.ctrls .ghost{padding:3px 8px}
 @media (max-width:620px){
   main{padding:14px 12px 48px}
   .camp{grid-template-columns:24px 1fr auto;gap:10px;padding:12px}
@@ -92,95 +160,242 @@ a.btn.primary{background:var(--accent);color:var(--accent-ink)}
   .rw{width:100%}
   header{padding:10px 12px}
 }
-.switch{position:relative;width:38px;height:22px;flex:none}
-.switch input{opacity:0;width:0;height:0}
-.switch span{position:absolute;inset:0;background:var(--panel2);border:1px solid var(--line);border-radius:99px;transition:.2s}
-.switch span:before{content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;background:var(--muted);border-radius:50%;transition:.2s}
-.switch input:checked+span{background:var(--accent)}
-.switch input:checked+span:before{transform:translateX(16px);background:var(--accent-ink)}
-.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.item .img{aspect-ratio:1;border-radius:8px;background:var(--panel2);display:grid;place-items:center;overflow:hidden}
-.item .img img{width:100%;height:100%;object-fit:contain}
-.item.missing{opacity:.38}
+
+/* switch: a recessed slot with a raised slider */
+.switch{position:relative;width:46px;height:26px;flex:none;display:inline-block}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;background:var(--well);border:1px solid var(--line2);border-radius:99px;transition:.2s;box-shadow:inset 0 1px 3px var(--shade);cursor:pointer}
+.switch span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;transition:.2s;
+  background:linear-gradient(180deg,#fff,#e9e4da);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.25)}
+.switch input:checked+span{background:var(--accent);border-color:rgba(0,0,0,.15)}
+.switch input:checked+span:before{transform:translateX(20px)}
+.switch input:focus-visible+span{outline:2px solid var(--accent-soft)}
+
+/* inventory cards */
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:5px;min-width:0;
+  box-shadow:inset 0 1px 0 var(--edge),0 2px 4px var(--shade2)}
+.item .img{aspect-ratio:1;border-radius:9px;background:var(--well);display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 1px 3px var(--shade2)}
+.item .img img{width:84%;height:84%;object-fit:contain}
+.item.missing{opacity:.42}
 .item.missing .img img{filter:grayscale(1)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0;background:transparent;color:var(--muted)}
-.seg button.on{background:var(--panel2);color:var(--text)}
-.completion{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}
-.item .nm{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item .rar{font-size:11px;text-transform:capitalize}
+.item .nm{font-weight:650;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .rar{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+/* a tint of the rarity colour, like Kick's card borders */
+.item[class*="r-"]{border-color:rgba(var(--rc),.45);background:linear-gradient(180deg,rgba(var(--rc),.13),var(--panel) 60%)}
+.item[class*="r-"] .img{background:rgba(var(--rc),.08);box-shadow:inset 0 0 0 1px rgba(var(--rc),.18),inset 0 1px 3px var(--shade2)}
+.item.r-common{--rc:var(--common-rgb)}.item.r-uncommon{--rc:var(--uncommon-rgb)}.item.r-rare{--rc:var(--rare-rgb)}
+.item.r-epic{--rc:var(--epic-rgb)}.item.r-legendary{--rc:var(--legendary-rgb)}.item.r-mythic{--rc:var(--mythic-rgb)}
+
+.seg{display:inline-flex;padding:3px;gap:3px;border-radius:10px;background:var(--well);border:1px solid var(--line);box-shadow:inset 0 1px 2px var(--shade2)}
+.seg button{border:1px solid transparent;border-radius:7px;background:transparent;box-shadow:none;color:var(--muted);padding:4px 11px}
+.seg button.on{background:linear-gradient(180deg,var(--key),var(--panel));color:var(--text);border-color:var(--line2);box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade)}
+.completion{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:16px}
 .section{margin:18px 0 8px;display:flex;align-items:baseline;gap:10px}
 .section h4{margin:0;font-size:15px}
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .filters input{max-width:260px}
-.log{font-family:var(--mono);font-size:12px}
-.log .ev{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+
+/* activity: a printout */
+.log{font-family:var(--mono);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:4px 16px 10px;
+  box-shadow:inset 0 1px 0 var(--edge),0 2px 4px var(--shade2)}
+.log .ev{padding:7px 0;border-bottom:1px dashed var(--line);display:flex;gap:12px;align-items:baseline}
 .log .t{color:var(--muted);flex:none;width:64px}
-.log .day{padding:14px 0 4px;color:var(--text);font-weight:600;border:0;font-family:inherit}
-.log .k{flex:none;width:62px;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.log .k.drops{color:var(--info)}.log .k.reward{color:var(--accent)}.log .k.stream{color:#c4b5fd}
+.log .day{padding:16px 0 4px;color:var(--text);font-weight:700;border:0;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.log .k{flex:none;width:62px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.log .k.drops{color:var(--info)}.log .k.reward{color:var(--accent)}.log .k.stream{color:var(--stream)}
+.log .success{color:var(--accent)}
+.log .warn{color:var(--warn)}
+
 .hist{width:100%;border-collapse:collapse;font-size:14px}
-.hist th{color:var(--muted);font-weight:500;font-size:12px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-.hist td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
+.hist th{color:var(--muted);font-family:var(--mono);font-weight:600;font-size:10px;letter-spacing:.1em;text-transform:uppercase;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.hist td{padding:9px 10px;border-bottom:1px dashed var(--line);text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
 .hist th:first-child,.hist td:first-child{text-align:left;font-family:inherit;font-size:14px}
 .hist td.names{text-align:left;font-family:inherit;font-size:13px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .hist th.names{text-align:left}
-.hist .lv{color:var(--accent);font-weight:600}
-.hist .none{color:var(--muted)}
-.hist tfoot td{border-bottom:0;color:var(--muted);font-size:12px;padding-top:12px}
+.hist .lv{color:var(--accent);font-weight:700}
+.hist .none{color:var(--faint)}
+.hist tfoot td{border-bottom:0;color:var(--muted);font-size:12px;padding-top:12px;font-family:var(--font);white-space:normal;text-align:left}
 .histwrap{overflow-x:auto}
-.logbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
-.logbar button.on{border-color:var(--accent);color:var(--accent)}
-.log .success{color:var(--accent)}
-.log .warn{color:var(--warn)}
-.empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:var(--r)}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;place-items:center;z-index:20;padding:16px}
+.logbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.logbar button{font-size:12px;padding:5px 11px}
+.logbar button.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,var(--line2));transform:translateY(1px);box-shadow:inset 0 1px 2px var(--shade)}
+.empty{color:var(--muted);padding:26px;text-align:center;border:1px dashed var(--line2);border-radius:var(--r);background:var(--well)}
+
+.overlay{position:fixed;inset:0;background:rgba(20,16,10,.55);display:none;place-items:center;z-index:20;padding:16px;backdrop-filter:blur(3px)}
 .overlay.show{display:grid}
-.modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:460px;width:100%}
+.modal{background:linear-gradient(180deg,var(--panel),var(--body));border:1px solid var(--line);border-radius:18px;padding:26px;max-width:460px;width:100%;
+  box-shadow:inset 0 1px 0 var(--edge),0 18px 40px rgba(0,0,0,.25)}
 .modal h2{margin:0 0 6px}
 .modal ol{padding-left:18px;color:var(--muted);font-size:13px}
-.kv{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-svg text{fill:var(--muted);font-size:10px;font-family:var(--font)}
-.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;display:none;z-index:30}
+.kv{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv > div > div:first-child{font-weight:600}
+.choice{display:grid;gap:8px;margin-top:10px}
+.choice label{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border:1px solid var(--line);border-radius:11px;cursor:pointer;background:var(--well);box-shadow:inset 0 1px 2px var(--shade2)}
+.choice label.on{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:linear-gradient(180deg,var(--key),var(--panel));box-shadow:inset 0 1px 0 var(--edge),0 0 0 3px var(--accent-soft)}
+.choice input{margin-top:3px;accent-color:var(--accent)}
+svg text{fill:var(--muted);font-size:10px;font-family:var(--mono)}
+.tip{position:fixed;pointer-events:none;background:var(--key-dark);color:var(--key-dark-ink);border-radius:7px;padding:4px 9px;font-family:var(--mono);font-size:11px;display:none;z-index:30;box-shadow:0 3px 8px var(--shade)}
 details summary{cursor:pointer;color:var(--muted);font-size:12px}
-pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;overflow:auto;background:var(--panel2);padding:8px;border-radius:8px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:300px;overflow:auto;background:var(--well);padding:8px;border-radius:8px}
+code{font-family:var(--mono);font-size:12px;background:var(--well);padding:1px 5px;border-radius:5px}
+
+/* ---------- instrument parts ---------- */
+/* LED: a lit lens, not a glyph */
+.led{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;vertical-align:middle;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),transparent 45%),var(--faint);
+  box-shadow:inset 0 -1px 1px rgba(0,0,0,.3),0 0 0 2px var(--well),0 0 0 3px var(--line)}
+.led.on,.led.farming,.led.ok{background-color:var(--accent);box-shadow:inset 0 -1px 1px rgba(0,0,0,.25),0 0 0 2px var(--well),0 0 0 3px var(--line),0 0 7px var(--accent)}
+.led.watching,.led.info{background-color:var(--info);box-shadow:inset 0 -1px 1px rgba(0,0,0,.25),0 0 0 2px var(--well),0 0 0 3px var(--line),0 0 6px var(--info)}
+.led.paused,.led.idle,.led.warn,.led.starting{background-color:var(--warn);box-shadow:inset 0 -1px 1px rgba(0,0,0,.25),0 0 0 2px var(--well),0 0 0 3px var(--line),0 0 6px var(--warn)}
+.led.login_required,.led.bad{background-color:var(--bad);box-shadow:inset 0 -1px 1px rgba(0,0,0,.25),0 0 0 2px var(--well),0 0 0 3px var(--line),0 0 7px var(--bad)}
+.led.farming{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{filter:brightness(.82)}}
+@media (prefers-reduced-motion:reduce){.led.farming{animation:none}}
+.card h3 .led{margin-right:4px}
+.card h3.status{color:var(--text)}
+
+/* split-flap counter (departure board): dark tiles, a hinge line, light mono digits */
+.flap{display:inline-flex;gap:2px;vertical-align:middle}
+.flap b{position:relative;display:inline-grid;place-items:center;width:.82em;height:1.18em;border-radius:3px;font-family:var(--mono);font-weight:700;
+  color:#f1ede4;background:linear-gradient(180deg,#34322e 0 49%,#24221f 51% 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.35);line-height:1}
+.flap b:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.65);box-shadow:0 1px 0 rgba(255,255,255,.06)}
+.flapbox{display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.flapbox .lbl{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);line-height:1.15}
+.levelrow{display:flex;align-items:center;gap:12px}
+.levelrow .flap{font-size:26px}
+
+/* spec rows: engraved label left, flat value right (like Kick's own STATUS / OBTAINED / SOURCE) */
+.spec{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;font-size:13px;min-width:0}
+.spec dt{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.spec dd{margin:0;text-align:right;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:flex-end;align-items:center;gap:7px}
+.spec dd.mono{font-family:var(--mono)}
+.prize{display:flex;align-items:center;gap:8px;justify-content:flex-end;min-width:0}
+.prize .slot{width:30px;height:30px;border-radius:7px;background:var(--well);box-shadow:inset 0 1px 2px var(--shade);display:grid;place-items:center;flex:none;overflow:hidden}
+.prize .slot img{width:24px;height:24px;object-fit:contain}
+.rar-txt{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+
+/* sliders: a slot with a fill and a dark cap at the current position (the GAIN / INPUT look) */
+
+/* chips: printed label tape with an optional LED; replaces coloured pills */
+.tag{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:5px;padding:3px 7px;
+  background:var(--panel2);color:var(--muted);box-shadow:inset 0 1px 0 var(--edge)}
+.tag.ok,.tag.warn,.tag.bad{background:var(--panel2);color:var(--text);border-color:var(--line)}
+.tag.ok:before,.tag.warn:before,.tag.bad:before{content:"";width:6px;height:6px;border-radius:50%;flex:none}
+.tag.ok:before{background:var(--accent);box-shadow:0 0 4px var(--accent)}
+.tag.warn:before{background:var(--warn);box-shadow:0 0 4px var(--warn)}
+.tag.bad:before{background:var(--bad);box-shadow:0 0 4px var(--bad)}
+a.tag{color:var(--text)}a.tag:hover{border-color:var(--faint)}
+
+/* drawn icons inside text and keys */
+.ico{width:11px;height:11px;flex:none;vertical-align:-1px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+button .ico{width:12px;height:12px}
+.keys{display:flex;gap:4px}
+.keys button{padding:4px 7px;line-height:0}
+
+/* campaign handle: a flap number over a knurled grip */
+.handle{display:flex;flex-direction:column;align-items:center;gap:6px}
+.handle .flap{font-size:15px}
+.grip{width:16px;height:14px;border-radius:3px;background:repeating-linear-gradient(180deg,var(--line2) 0 1px,transparent 1px 3px);opacity:.9}
+
+/* top strip: tabs left, controls right */
+header .tabs{margin:0}
+.themesw{display:inline-flex;padding:3px;gap:2px;border-radius:9px;background:var(--well);border:1px solid var(--line);box-shadow:inset 0 1px 2px var(--shade2)}
+.themesw button{border:1px solid transparent;background:transparent;box-shadow:none;color:var(--muted);padding:4px 8px;border-radius:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em}
+.themesw button.on{color:var(--text);background:linear-gradient(180deg,var(--key),var(--panel));border-color:var(--line2);box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade)}
+
+/* icon keys */
+button.iconkey{padding:6px 9px;display:inline-flex;align-items:center;justify-content:center;min-width:32px}
+button.iconkey .ico{width:14px;height:14px}
+.ico.fill{fill:currentColor;stroke:none}
+.keys{display:inline-flex;gap:6px}
+
+/* the stream screen: ping readout shows on hover */
+.screen{position:relative;flex:none;border-radius:8px}
+.screen .ovl{position:absolute;inset:3px;border-radius:5px;background:rgba(12,12,11,.74);color:#ecebe6;display:flex;flex-direction:column;
+  justify-content:center;gap:4px;padding:0 12px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:0;transition:opacity .15s}
+.screen .ovl b{font-size:13px;letter-spacing:0;margin-left:6px}
+.screen .ovl div{display:flex;justify-content:space-between}
+.screen:hover .ovl{opacity:1}
+.onstream{display:flex;align-items:center;gap:12px;margin-top:12px}
+.onstream .stat{flex:none}
+
+/* reward chests: a matched cluster of gauges */
+.cluster{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
+.cluster .gauge{width:auto;padding:7px 6px 8px;display:flex;flex-direction:column;gap:6px}
+.gauge .nm{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cluster .gauge .read{font-size:13px}
+.cluster .gauge .read span{font-size:9px}
+.gauge .st{display:grid;gap:3px;font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:center}
+.gauge .st .s{display:flex;align-items:center;justify-content:center;gap:5px;color:var(--text);font-weight:700;white-space:nowrap}
+.gauge .st .s a{color:var(--text)}
+.gauge .st b{color:var(--text);font-weight:600}
+
+/* logs: filters left, views right */
+.logbar .seg{margin-left:auto;display:inline-flex;gap:6px}
+.trend{padding:14px 18px 10px}
+.trend + .trend{margin-top:14px}
+.trend .hd{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.trend .hd b{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.trend .hd span{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.trend svg{display:block;width:100%;overflow:visible}
+.trend svg text{font-family:var(--mono);font-size:10px;fill:var(--muted)}
+.trend .bar-r{fill:var(--accent)}
+.trend .bar-r.today{opacity:.45}
+.trend .hit{fill:transparent;cursor:default}
+.footnote{margin:22px 2px 0;color:var(--faint)}
+
+/* Mac window with no title strip: leave room for the window buttons, top row drags the window */
+.macchrome header{padding-left:86px;padding-top:7px;padding-bottom:8px;-webkit-user-select:none;user-select:none}
+
+/* Windows window with no title bar: our own window keys at the far right */
+.winchrome header{-webkit-user-select:none;user-select:none;padding-top:8px;padding-bottom:8px}
+.winkeys{display:inline-flex;gap:6px;margin-left:6px;padding-left:12px;border-left:1px solid var(--line)}
+.winkeys button.close:hover{background:linear-gradient(180deg,#e0533f,#c63d2b);color:#fff;border-color:#b23424}
+
+/* thin scroll bar that only shows while scrolling (or when the mouse is on it) */
+::-webkit-scrollbar{width:8px;height:8px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{border-radius:99px;border:2px solid transparent;background-clip:padding-box;background-color:transparent}
+.scrolling ::-webkit-scrollbar-thumb,.scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--muted) 45%,transparent)}
+::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--muted) 65%,transparent)}
 </style>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
+if (/[?&]chrome=mac/.test(location.search)) document.documentElement.classList.add("macchrome");
+if (/[?&]chrome=win/.test(location.search)) document.documentElement.classList.add("winchrome");</script>
 </head>
 <body>
 <header>
-  <div class="brand"><i></i>Kick Farmer</div>
-  <span id="status" class="pill"><span class="dot"></span><span>Starting…</span></span>
+  <nav class="tabs" id="tabs">
+    <button data-tab="campaigns" class="on">Drops <span class="count" id="cCount"></span></button>
+    <button data-tab="inventory">Inventory<span class="newdot" id="boxDot" hidden title="Prizes waiting to be opened on Kick"></span></button>
+    <button data-tab="activity">Logs</button>
+    <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
+  </nav>
   <div class="spacer"></div>
-  <div class="user" id="user"></div>
-  <button id="pauseBtn" class="ghost">Pause</button>
-  <button id="refreshBtn" class="ghost" title="Refresh progress, campaigns and inventory now">Refresh</button>
+  <button class="iconkey" id="themeBtn" title="Switch light / dark"></button>
+  <button id="refreshBtn" title="Refresh progress, campaigns and inventory now">Refresh</button>
+  <span class="winkeys" id="winKeys" hidden><button class="iconkey" data-win="minimize" title="Minimise"></button><button class="iconkey" data-win="toggle_maximize" title="Maximise"></button><button class="iconkey close" data-win="close" title="Close (farming keeps running)"></button></span>
 </header>
 
 <main>
   <div class="grid">
-    <section class="card" id="nowCard"><h3>Now watching</h3><div id="now"></div></section>
-    <section class="card"><h3>Daily reward <span class="right small" id="streak"></span></h3><div id="daily"></div></section>
-    <section class="card"><h3>Viewer level <span class="right"><select id="xpRange"><option value="86400">24h</option><option value="604800">7d</option></select></span></h3><div id="xp"></div></section>
+    <section class="card" id="nowCard"><h3 class="status"><span id="status" style="display:flex;align-items:center;gap:8px"><span class="led starting"></span><span>Starting…</span></span><span class="right keys"><button class="iconkey" id="switchBtn" title="Switch stream (skips this one for 30 minutes)"></button><button class="iconkey" id="pauseBtn"></button></span></h3><div id="now"></div></section>
+    <section class="card"><h3>Rewards</h3><div id="daily"></div></section>
+    <section class="card"><h3 id="xpHead" class="user"></h3><div id="xp"></div></section>
   </div>
 
-  <nav class="tabs" id="tabs">
-    <button data-tab="campaigns" class="on">Drop campaigns <span class="count" id="cCount"></span></button>
-    <button data-tab="rewards">Rewards</button>
-    <button data-tab="collectibles">Collectibles</button>
-    <button data-tab="activity">Activity</button>
-    <button data-tab="history">History</button>
-    <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
-  </nav>
+  <div style="height:22px"></div>
 
   <section id="tab-campaigns">
-    <p class="muted small" style="margin-top:0">Kick splits drop time across streams you watch at once, so the farmer watches <b>one</b> stream and works down this list in order. Drag to reorder (or use the arrows); the switch excludes a campaign. Higher campaigns take over as soon as one of their streams goes live.</p>
     <div id="campaigns"></div>
+    <p class="small footnote">Kick splits drop time across streams you watch at once, so the farmer watches <b>one</b> stream and works down this list in order. Drag to reorder (or use the arrows); the switch excludes a campaign. Higher campaigns take over as soon as one of their streams goes live.</p>
   </section>
-  <section id="tab-rewards" hidden><div id="rewards"></div></section>
-  <section id="tab-collectibles" hidden><div id="collectibles"></div></section>
-  <section id="tab-activity" hidden><div class="logbar" id="logbar"></div><div class="log" id="log"></div></section>
-  <section id="tab-history" hidden><div class="logbar" id="histbar"></div><div class="card histwrap" id="history"><p class="muted">Loading…</p></div></section>
+  <section id="tab-inventory" hidden><div id="inventory"></div></section>
+  <section id="tab-activity" hidden><div class="logbar" id="logbar"></div><div class="log" id="log"></div>
+    <div class="card histwrap" id="history" hidden><p class="muted">Loading…</p></div><div id="trends" hidden></div></section>
   <section id="tab-settings" hidden><div id="settings"></div></section>
 </main>
 
@@ -217,6 +432,24 @@ function dur(sec) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${sec}s`;
 }
 const mins = m => dur(m * 60);
+// drawn icons (no emoji or text arrows on the device)
+const ICON = {
+  out: '<svg class="ico" viewBox="0 0 12 12"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>',
+  up: '<svg class="ico" viewBox="0 0 12 12"><path d="M3 7.5 6 4.5l3 3"/></svg>',
+  down: '<svg class="ico" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5l3-3"/></svg>',
+  next: '<svg class="ico" viewBox="0 0 12 12"><path d="M4.5 3 7.5 6l-3 3"/></svg>',
+  pause: '<svg class="ico" viewBox="0 0 12 12" style="stroke-width:2.2"><path d="M4 2.5v7M8 2.5v7"/></svg>',
+  play: '<svg class="ico fill" viewBox="0 0 12 12"><path d="M3.5 2v8l6.5-4z"/></svg>',
+  shuffle: '<svg class="ico" viewBox="0 0 12 12"><path d="M1 3.5h1.8c2.8 0 3.6 5 6.4 5H11M1 8.5h1.8c2.8 0 3.6-5 6.4-5H11M9.4 1.8 11 3.5 9.4 5.2M9.4 6.8 11 8.5 9.4 10.2"/></svg>',
+  sun: '<svg class="ico" viewBox="0 0 12 12"><circle cx="6" cy="6" r="2.3"/><path d="M6 .8v1.3M6 9.9v1.3M.8 6h1.3M9.9 6h1.3M2.3 2.3l.9.9M8.8 8.8l.9.9M2.3 9.7l.9-.9M8.8 3.2l.9-.9"/></svg>',
+  wmin: '<svg class="ico" viewBox="0 0 12 12"><path d="M2.5 6.5h7"/></svg>',
+  wmax: '<svg class="ico" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>',
+  wrestore: '<svg class="ico" viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1"/><path d="M4 4V2.8c0-.4.4-.8.8-.8H9.2c.4 0 .8.4.8.8V7.2c0 .4-.4.8-.8.8H8"/></svg>',
+  wclose: '<svg class="ico" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
+  moon: '<svg class="ico" viewBox="0 0 12 12"><path d="M10 7.6A4.4 4.4 0 0 1 4.4 2 4.4 4.4 0 1 0 10 7.6z"/></svg>',
+};
+const flap = (v, min = 0) => `<span class="flap">${String(v).padStart(min, "0").split("").map(ch => `<b>${esc(ch)}</b>`).join("")}</span>`;
+const led = (cls, title = "") => `<span class="led ${cls}"${title ? ` title="${esc(title)}"` : ""}></span>`;
 const ago = ts => dur(Date.now() / 1000 - ts) + " ago";
 const n = x => x == null ? "—" : Number(x).toLocaleString();
 
@@ -229,8 +462,8 @@ async function load() {
   try {
     S = await (await fetch("/api/state")).json();
     render();
-    if (tab === "history") loadHistory(false);
-  } catch (e) { $("#status").lastElementChild.textContent = "Dashboard offline"; }
+    if (tab === "activity" && logView !== "log") loadHistory(false);
+  } catch (e) { $("#status").firstElementChild.className = "led bad"; $("#status").lastElementChild.textContent = "Dashboard offline"; }
 }
 
 const STATUS = {farming: "Farming drops", watching: "Watching for XP", idle: "Idle – nothing live", paused: "Paused",
@@ -242,9 +475,10 @@ function put(el, html) {
 }
 
 function render() {
-  const st = $("#status"); st.className = "pill " + S.status; st.lastElementChild.textContent = STATUS[S.status] || S.status;
-  put($("#user"), S.user ? `${S.user.avatar ? `<img src="${esc(S.user.avatar)}" alt="">` : ""}<span>${esc(S.user.username)}</span>` : "");
-  $("#pauseBtn").textContent = S.paused ? "Resume" : "Pause";
+  const st = $("#status"); st.firstElementChild.className = "led " + S.status; st.lastElementChild.textContent = STATUS[S.status] || S.status;
+  put($("#xpHead"), S.user ? `${S.user.avatar ? `<img src="${esc(S.user.avatar)}" alt="">` : ""}<span style="text-transform:none;letter-spacing:.02em;color:var(--text)">${esc(S.user.username)}</span>` : "Viewer level");
+  put($("#pauseBtn"), S.paused ? ICON.play : ICON.pause); $("#pauseBtn").title = S.paused ? "Resume farming" : "Pause farming";
+  put($("#switchBtn"), ICON.shuffle); $("#switchBtn").disabled = !S.target;
   $("#loginOverlay").classList.toggle("show", S.status === "login_required");
   const L = S.login || {};
   $("#loginMsg").textContent = L.state === "waiting" ? `A ${L.browser || "browser"} window opened — sign in there; this closes by itself.` : L.state === "error" ? L.error : "";
@@ -254,7 +488,7 @@ function render() {
   const v = S.version || {};
   $("#updDot").hidden = !(v.available && !v.skipped);
   if (tab === "campaigns" && !dragId) renderCampaigns();
-  if (tab === "activity") renderLog();
+  if (tab === "activity") renderLogs();
   if (tab === "settings" && !document.activeElement?.closest?.("#settings")) renderSettings();
 }
 
@@ -275,98 +509,95 @@ function renderNow() {
   const next = w && w.last_event ? Math.max(0, S.interval - (S.now - w.last_event)) : null;
   put($("#now"), `${otherDevice()}
     <div class="now">
-      <img class="thumb" src="${esc(t.thumb || "")}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="screen"><img class="thumb" src="${esc(t.thumb || "")}" alt="" onerror="this.style.visibility='hidden'">
+        <div class="ovl"><div>Pings sent<b>${w ? w.events_sent : 0}</b></div><div>Next ping<b>${next == null ? "—" : dur(next)}</b></div></div></div>
       <div style="min-width:0">
         <div class="big"><a href="https://kick.com/${esc(t.slug)}" target="_blank" rel="noopener">${esc(t.slug)}</a></div>
         <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title || "")}</div>
         <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-          <span class="tag">${esc(t.category)}</span>
           ${t.campaign ? `<span class="tag ok">${esc(t.campaign)}</span>` : `<span class="tag">XP + daily only</span>`}
-          <span class="tag ${w && w.connected ? "ok" : "warn"}">${w && w.connected ? "connected" : "connecting…"}</span>
+          ${w && w.connected ? "" : `<span class="tag warn">Connecting</span>`}
         </div>
       </div>
     </div>
-    <div class="stats">
-      <div class="stat"><b>${dur(S.now - t.since)}</b><span>on this stream</span></div>
-      <div class="stat"><b>${w ? w.events_sent : 0}</b><span>watch pings sent</span></div>
-      <div class="stat"><b>${next == null ? "—" : dur(next)}</b><span>next ping</span></div>
-    </div>
-    <div class="row" style="margin-top:12px"><span class="small muted" style="flex:1">${esc(t.reason)}</span>
-      <button id="switchBtn" title="Skip this stream for 30 minutes">Switch stream</button></div>`);
-  $("#switchBtn").onclick = () => post("/api/action", {action: "switch"}).then(load);
+    <div class="onstream"><div class="stat"><b>${dur(S.now - t.since)}</b><span>on this stream</span></div>
+      <span class="small muted">${esc(t.reason)}</span></div>`);
 }
 
+const short = sec => { if (sec == null || !isFinite(sec)) return "—"; sec = Math.max(0, sec);
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h` : `${m}m`; };
+// Reward chests (daily, weekly, event cases) as one matched cluster of dials.
+const chestName = s => String(s || "Reward").replace(/\s+reward(\s+case)?$/i, "").replace(/\s+case$/i, "") || s;
+function chestTile(o) {
+  const c = o.condition || {}, need = c.threshold || 60, have = Math.min(c.progress || 0, need), p = have / need * 100;
+  const claimed = (o.status || "").toLowerCase() === "claimed";
+  const hrs = need >= 120, fmt = m => hrs ? (m % 60 ? (m / 60).toFixed(1) : m / 60) : m;
+  const reading = `${fmt(have)}<span> / ${fmt(need)} ${hrs ? "H" : "MIN"}</span>`;
+  const daily = o === S.daily || o.id === S.daily?.id, margin = daily ? 2 : 12;
+  const state = claimed ? `${led("ok")}Claimed`
+    : p >= 100 ? (backup() ? `${led("warn")}<a href="https://kick.com/rewards-hub" target="_blank" rel="noopener" title="If you don't, the farmer claims it ${margin} hours before it resets">Claim on Kick</a>` : `${led("info")}Claiming`)
+    : `${led("")}${dur((need - have) * 60)} to go`;
+  const reset = o.window?.ends_at ? Date.parse(o.window.ends_at) / 1000 - S.now : null;
+  const ends = o.active_period?.ends_at;
+  return `<div class="gauge" title="${esc(o.name)}: ${c.progress || 0} of ${need} minutes watched"><div class="nm">${esc(chestName(o.name))}</div>
+    ${dial(p, reading)}
+    <div class="st"><span class="s">${state}</span><span title="Resets in ${dur(reset)}">Resets <b>${short(reset)}</b></span>${ends ? `<span>Ends <b>${esc(new Date(ends).toLocaleDateString([], {month: "short", day: "numeric"}))}</b></span>` : ""}</div></div>`;
+}
 function renderDaily() {
   const d = S.daily;
-  if (S.streak && typeof S.streak === "object") {
-    const s = S.streak.current_streak ?? S.streak.streak ?? S.streak.count ?? S.streak.days;
-    $("#streak").textContent = s != null ? `🔥 ${s}-day streak` : "";
-  }
-  if (!d) { put($("#daily"), `<p class="muted">No daily challenge reported yet.</p>`); return; }
-  const c = d.condition || {}, p = Math.min(100, (c.progress || 0) / (c.threshold || 60) * 100);
-  const claimed = (d.status || "").toLowerCase() === "claimed";
-  const reset = d.window?.ends_at ? (Date.parse(d.window.ends_at) / 1000 - S.now) : null;
-  const others = (S.challenges || []).filter(x => x !== d && x.id !== d.id);
-  const lastWin = d.winner ? {name: nameFromUrl(d.winner.card_url || d.winner.thumbnail_url, "prize"), rarity: d.winner.rarity, image: d.winner.thumbnail_url}
-    : (S.wins || []).find(w => w.kind === "daily");
+  const sn = S.streak && typeof S.streak === "object" ? (S.streak.current_streak ?? S.streak.streak ?? S.streak.count ?? S.streak.days) : null;
+  const list = (S.challenges || []).length ? [...S.challenges] : d ? [d] : [];
+  if (!list.length) { put($("#daily"), `<p class="muted">No reward chests reported yet.</p>`); return; }
+  if (d) list.sort((a, b) => (b.id === d.id) - (a.id === d.id));
+  const prize = S.last_prize, claimedToday = d && (d.status || "").toLowerCase() === "claimed";
   put($("#daily"), `
-    <div class="row" style="gap:16px">
-      <div class="ring" style="--p:${p}"><div><b style="font-size:18px">${c.progress || 0}</b><span class="small muted">/ ${c.threshold || 60} min</span></div></div>
-      <div>
-        <div style="font-weight:650">${esc(d.name || "Daily Reward")}</div>
-        <div class="small ${claimed ? "" : "muted"}" style="${claimed ? "color:var(--accent)" : ""}">${claimed ? "Claimed today ✓" : p >= 100 ? "Ready — claiming…" : `${(c.threshold || 60) - (c.progress || 0)} min to go`}</div>
-        <div class="small muted">Resets in ${dur(reset)}</div>
-        ${lastWin ? `<div class="row small" style="margin-top:6px;gap:6px">${lastWin.image ? `<img src="${esc(lastWin.image)}" alt="" style="width:24px;height:24px;object-fit:contain">` : ""}<span>${claimed ? "Won" : "Last prize"}: ${lastWin.rarity ? `<span style="color:var(--${esc(lastWin.rarity)});text-transform:capitalize">${esc(lastWin.rarity)}</span> ` : ""}<b>${esc(lastWin.name)}</b></span></div>` : ""}
-      </div>
-    </div>
-    ${others.length ? `<div style="margin-top:12px">${others.map(o => {
-      const oc = o.condition || {}; const op = Math.min(100, (oc.progress || 0) / (oc.threshold || 1) * 100);
-      return `<div class="small" style="margin-top:6px"><div class="row"><span style="flex:1">${esc(o.name)}</span><span class="muted">${oc.progress || 0}/${oc.threshold || "?"} · ${esc(o.status)}</span></div><div class="bar thin"><i style="width:${op}%"></i></div></div>`;
-    }).join("")}</div>` : ""}`);
+    <div class="cluster" style="--n:${Math.min(list.length, 3)}">${list.map(chestTile).join("")}</div>
+    <dl class="spec" style="margin:14px 0 0">
+      ${sn != null ? `<dt>Daily streak</dt><dd><span class="flapbox" title="${sn}-day streak">${flap(sn)}<span class="lbl">days</span></span></dd>` : ""}
+      ${prize ? `<dt>${claimedToday ? "Today's prize" : "Last prize"}</dt><dd><span class="prize"><span style="min-width:0;text-align:right">
+        <span style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(prize.name)}</span>
+        ${prize.rarity ? `<span class="rar-txt" style="color:var(--${esc(prize.rarity)})">${esc(prize.rarity)}</span>` : ""}</span>
+        ${prize.image ? `<span class="slot"><img src="${esc(img(prize.image))}" alt=""></span>` : ""}</span></dd>` : ""}
+    </dl>`);
 }
+
+// A dial: neutral face and ticks, one orange needle, flat mono reading.
+function dial(pct, reading) {
+  const cx = 60, cy = 58, R = 46, ang = a => Math.PI * (1 - a), pt = (a, r) => [cx + r * Math.cos(ang(a)), cy - r * Math.sin(ang(a))];
+  let ticks = "";
+  for (let i = 0; i <= 20; i++) {
+    const big = i % 5 === 0, [x1, y1] = pt(i / 20, R), [x2, y2] = pt(i / 20, R - (big ? 9 : 5));
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--${big ? "muted" : "faint"})" stroke-width="${big ? 1.6 : 1}" stroke-linecap="round"/>`;
+  }
+  const f = Math.max(0, Math.min(1, pct / 100)), [nx, ny] = pt(f, R - 6), [ax, ay] = pt(f, R + 3);
+  return `<div class="face">
+    <svg viewBox="0 0 120 70" aria-hidden="true">
+      <path d="M${pt(0, R + 3).join(",")} A${R + 3},${R + 3} 0 0 1 ${pt(1, R + 3).join(",")}" fill="none" stroke="var(--line2)" stroke-width="2"/>
+      ${f > 0 ? `<path d="M${pt(0, R + 3).join(",")} A${R + 3},${R + 3} 0 0 1 ${ax.toFixed(1)},${ay.toFixed(1)}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+      ${ticks}
+      <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--needle)" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="6" fill="var(--key-dark)"/><circle cx="${cx}" cy="${cy}" r="2.2" fill="var(--faint)"/>
+    </svg>
+    <div class="read">${reading}</div></div>`;
+}
+
+function cardName(u) {
+  const m = String(u || "").split("/").pop().match(/^(.+?)_(common|uncommon|rare|epic|legendary|mythic)_card/i);
+  return m ? m[1].replace(/_/g, " ") : "prize";
+}
+const backup = () => S.settings.claim_mode === "backup";
 
 function renderXP() {
   const x = S.xp || {};
   if (x.level == null) { put($("#xp"), `<p class="muted">Waiting for the first level reading…</p>`); return; }
   const inLevel = (x.progress_xp || 0) + (x.xp_to_next || 0), p = inLevel ? x.progress_xp / inLevel * 100 : 0;
   put($("#xp"), `
-    <div class="row"><div class="big">Level ${x.level}</div><span class="muted small" style="margin-left:auto">${n(x.total_xp)} XP total</span></div>
-    <div class="bar" style="margin:8px 0 4px"><i style="width:${p}%"></i></div>
-    <div class="row small muted"><span>${n(x.progress_xp)} / ${n(inLevel)}</span><span style="margin-left:auto">${n(x.xp_to_next)} XP to level ${x.level + 1}</span></div>
-    <div class="stats">
-      <div class="stat"><b>${x.rate_1h != null ? Math.round(x.rate_1h) : x.rate_24h != null ? Math.round(x.rate_24h) : "—"}</b><span>XP / hour</span></div>
-      <div class="stat"><b>${n(x.today)}</b><span>XP today · <a href="#" data-go="history">history</a></span></div>
-      <div class="stat"><b>${dur(x.eta_next_s)}</b><span>to next level</span></div>
-    </div>
-    <div id="xpChart" style="margin-top:10px"></div>`);
-  drawChart();
+    <div class="levelrow"><span class="flapbox">${flap(x.level)}<span class="lbl">viewer<br>level</span></span><span class="muted small mono" style="margin-left:auto">${n(x.total_xp)} XP</span></div>
+    <div class="bar" style="margin:12px 0 6px"><i style="width:${p}%"></i></div>
+    <div class="row small muted mono"><span>${n(x.progress_xp)} / ${n(inLevel)}</span><span style="margin-left:auto">${n(x.xp_to_next)} XP to go</span></div>
+    <dl class="spec" style="margin:14px 0 0"><dt>Level ${x.level + 1} in</dt><dd class="mono">${x.eta_next_s ? "about " + dur(x.eta_next_s) : "—"}</dd></dl>`);
 }
-
-function drawChart() {
-  const range = +$("#xpRange").value, pts = (S.xp_series || []).filter(p => p[0] >= S.now - range);
-  const el = $("#xpChart"); if (!el) return;
-  if (pts.length < 2) { put(el, `<p class="small muted">The XP chart fills in as the farmer runs (one reading every 5 min).</p>`); return; }
-  const W = 360, H = 90, pl = 4, pr = 4, pt = 6, pb = 16;
-  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], v0 = pts[0][1], v1 = Math.max(pts[pts.length - 1][1], v0 + 1);
-  const X = t => pl + (t - t0) / Math.max(1, t1 - t0) * (W - pl - pr), Y = v => pt + (1 - (v - v0) / (v1 - v0)) * (H - pt - pb);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
-  const fmt = ts => { const d = new Date(ts * 1000); return range > 86400 ? d.toLocaleDateString([], {weekday: "short"}) : d.toLocaleTimeString([], {hour: "numeric"}); };
-  put(el, `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Total XP over time">
-    <path d="${line}L${X(t1)},${H - pb}L${X(t0)},${H - pb}Z" fill="var(--accent)" opacity=".12"/>
-    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
-    <text x="${pl}" y="${H - 3}">${fmt(t0)}</text><text x="${W - pr}" y="${H - 3}" text-anchor="end">${fmt(t1)}</text>
-    <text x="${W - pr}" y="${pt + 8}" text-anchor="end">+${n(pts[pts.length - 1][1] - v0)} XP</text>
-    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="xpHit"/></svg>`);
-  const tip = $("#tip"), svg = el.querySelector("svg");
-  $("#xpHit").onmousemove = e => {
-    const r = svg.getBoundingClientRect(), t = t0 + (e.clientX - r.left) / r.width * (t1 - t0);
-    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-    tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 28 + "px";
-    tip.textContent = `${new Date(best[0] * 1000).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"})} · ${n(best[1])} XP`;
-  };
-  $("#xpHit").onmouseleave = () => tip.style.display = "none";
-}
-$("#xpRange").onchange = drawChart;
 
 function renderCampaigns() {
   const el = $("#campaigns");
@@ -375,18 +606,18 @@ function renderCampaigns() {
   put(el, S.campaigns.map((c, i) => {
     const total = Math.max(...c.rewards.map(r => r.required), 1), p = Math.min(100, c.units / total * 100);
     const tags = [];
-    if (c.active_target) tags.push(`<span class="tag ok">● farming now</span>`);
+    if (c.active_target) tags.push(`<span class="tag ok">Farming now</span>`);
     else if (c.disabled) tags.push(`<span class="tag">turned off</span>`);
     else if (c.farmable && active >= 0 && i > active) tags.push(`<span class="tag" title="The farmer works down the list: it farms the highest campaign that has a live stream.">waiting for #${active + 1}</span>`);
     else if (c.farmable && c.no_stream_at && S.now - c.no_stream_at < 1200) tags.push(`<span class="tag warn" title="The farmer looked for a live stream that earns this campaign and found none. It checks again every 5 minutes.">no live stream found · checked ${dur(S.now - c.no_stream_at)} ago</span>`);
     if (c.stalls >= 2) tags.push(`<span class="tag warn" title="Kick gave no progress on the last ${c.stalls} channels the farmer tried. It keeps trying others; see Activity.">no progress on ${c.stalls} channels in a row</span>`);
     if (c.complete) tags.push(`<span class="tag ok">all claimed</span>`);
     else if (!c.started) tags.push(`<span class="tag">starts in ${dur(c.starts_at - S.now)}</span>`);
-    if (c.connect_url && c.linked === false) tags.push(`<a class="tag warn" href="${esc(c.connect_url)}" target="_blank" rel="noopener">link game account ↗</a>`);
-    else if (c.connect_url && c.linked == null) tags.push(`<a class="tag" href="${esc(c.connect_url)}" target="_blank" rel="noopener">needs linked account ↗</a>`);
+    if (c.connect_url && c.linked === false) tags.push(`<a class="tag warn" href="${esc(c.connect_url)}" target="_blank" rel="noopener">Link game account ${ICON.out}</a>`);
+    else if (c.connect_url && c.linked == null) tags.push(`<a class="tag" href="${esc(c.connect_url)}" target="_blank" rel="noopener">Needs linked account ${ICON.out}</a>`);
     if (c.channels.length) tags.push(`<span class="tag" title="${esc(c.channels.join(", "))}">${c.channels.length} channel${c.channels.length > 1 ? "s" : ""} only</span>`);
     return `<div class="camp ${c.active_target ? "target" : ""} ${c.disabled ? "off" : ""}" draggable="true" data-id="${esc(c.id)}">
-      <div class="handle" title="Drag to reorder"><span class="num">${i + 1}</span>⋮⋮</div>
+      <div class="handle" title="Drag to reorder">${flap(i + 1, 2)}<span class="grip"></span></div>
       <img class="game" src="${esc(c.category.image || "")}" alt="" onerror="this.style.visibility='hidden'">
       <div style="min-width:0">
         <div class="title">${esc(c.name)}</div>
@@ -397,12 +628,12 @@ function renderCampaigns() {
         <div class="rewards">${c.rewards.map(r => `<div class="rw ${r.claimed ? "claimed" : ""}">
           <img src="${esc(r.image || "")}" alt="" onerror="this.style.visibility='hidden'">
           <div style="min-width:0;flex:1"><div class="n" title="${esc(r.name)}">${esc(r.name)}</div>
-            <div class="small muted">${r.claimed ? `<span style="color:var(--accent)">claimed ✓</span>` : r.claimable ? "claimable" : mins(r.required)}</div>
+            <div class="small muted">${r.claimed ? `<span class="rar-txt" style="color:var(--text)">${led("ok")} Claimed</span>` : r.claimable ? (backup() ? `<span class="rar-txt">${led("warn")} Claim on Kick</span>` : "claiming…") : mins(r.required)}</div>
             ${r.claimed ? "" : `<div class="bar thin"><i style="width:${r.progress * 100}%"></i></div>`}</div></div>`).join("")}</div>
       </div>
       <div class="ctrls">
         <label class="switch" title="Farm this campaign"><input type="checkbox" data-toggle="${esc(c.id)}" ${c.disabled ? "" : "checked"}><span></span></label>
-        <div><button class="ghost" data-move="-1" data-id="${esc(c.id)}" title="Higher priority">↑</button><button class="ghost" data-move="1" data-id="${esc(c.id)}" title="Lower priority">↓</button></div>
+        <div class="keys"><button data-move="-1" data-id="${esc(c.id)}" title="Higher priority" aria-label="Higher priority">${ICON.up}</button><button data-move="1" data-id="${esc(c.id)}" title="Lower priority" aria-label="Lower priority">${ICON.down}</button></div>
       </div></div>`;
   }).join(""));
   el.querySelectorAll("[data-toggle]").forEach(cb => cb.onchange = () => {
@@ -430,101 +661,144 @@ function savePriority(ids) {
 }
 async function saveSettings(patch) { S.settings = await post("/api/settings", patch); load(); }
 
-function normItems(data) {
-  // Kick's inventory payloads vary; collect every object that looks like an item.
-  const out = [];
-  const walk = (v, group) => {
-    if (Array.isArray(v)) { v.forEach(x => walk(x, group)); return; }
-    if (!v || typeof v !== "object") return;
-    const im = v.thumbnail_url || v.card_url || v.image_url || v.image || v.icon_url || v.asset_url || v.reward?.image_url || v.collectible?.image_url || v.media?.url;
-    const name = v.display_label || v.name || v.title || v.label || v.reward?.name || v.collectible?.name || nameFromUrl(im, v.type);
-    if (name && (im || v.type || v.rarity)) {
-      out.push({name, image: typeof im === "string" ? img(im) : "", rarity: (v.rarity || v.reward?.rarity || "").toLowerCase(),
-        type: v.type || v.kind || v.reward_type || group || "", source: v.source_label || v.source || v.campaign_name || "",
-        date: v.created_at || v.claimed_at || v.unlocked_at || "", equipped: !!(v.equipped || v.is_equipped),
-        owned: v.owned !== false});
-      return;
-    }
-    for (const [k, x] of Object.entries(v)) if (x && typeof x === "object") walk(x, Array.isArray(x) ? k : group);
-  };
-  walk(data, "");
-  return out;
-}
-// Collectibles carry no name; Kick's card file names do: "Aloo_Uncommon_card_<hash>.png" -> "Aloo".
-function nameFromUrl(u, type) {
-  if (typeof u !== "string") return "";
-  const f = decodeURIComponent(u.split("/").pop().replace(/\.[a-z0-9]+$/i, ""));
-  const m = f.match(/^(.+?)_(common|uncommon|rare|epic|legendary|mythic)_card/i);
-  if (m) return m[1].replace(/_/g, " ");
-  return /^[0-9a-f-]{20,}$/i.test(f) || /^[0-9a-z]{20,}(-[0-9a-z]+)*$/.test(f) ? String(type || "item").replace(/_/g, " ") : f.replace(/_/g, " ");
-}
 const RAR = ["mythic", "legendary", "epic", "rare", "uncommon", "common"];
-const itemCard = it => `<div class="item ${it.owned === false ? "missing" : ""}" title="${esc(it.name)}${it.owned === false ? " (not owned)" : ""}">
-  <div class="img">${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy">` : `<span class="muted small">${esc(it.type || "item")}</span>`}</div>
+const TYPE_LABEL = {emote: "Emote", badge: "Badge", skin: "Skin", kicks: "KICKs", redeemable_code: "Code", streak_recharge: "Streak recharge", "game item": "Game item"};
+const tl = t => TYPE_LABEL[t] || String(t || "item").replace(/_/g, " ");
+const shortDate = ts => {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString([], {month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric"});
+};
+const itemCard = it => `<div class="item ${it.rarity ? "r-" + esc(it.rarity) : ""} ${it.owned ? "" : "missing"}" title="${esc(it.name)}${it.owned ? "" : " (not collected yet)"}">
+  <div class="img">${it.image ? `<img src="${esc(img(it.image))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="muted small">${esc(tl(it.type))}</span>`}</div>
   <div class="nm">${esc(it.name)}</div>
-  <div class="row" style="gap:6px">${it.rarity ? `<span class="rar" style="color:var(--${RAR.includes(it.rarity) ? it.rarity : "common"})">${esc(it.rarity)}</span>` : ""}${it.type ? `<span class="small muted">${esc(String(it.type).replace(/_/g, " "))}</span>` : ""}</div>
-  ${it.source ? `<div class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.source)}</div>` : ""}</div>`;
+  <div class="row" style="gap:6px">${it.rarity ? `<span class="rar" style="color:var(--${esc(it.rarity)})">${esc(it.rarity)}</span>` : ""}<span class="small muted">${esc(tl(it.type))}</span></div>
+  <div class="small muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(it.source)}">${esc(it.group === "game" && it.game ? it.game + " · " + it.source : it.source)}</div>
+  ${it.group === "game" ? `<div class="small muted">${it.claimed_at ? "claimed " + shortDate(it.claimed_at) : ""}</div>`
+    : it.date ? `<div class="small muted">${shortDate(it.date)}</div>` : ""}</div>`;
 
 async function loadInv(fresh) {
-  const box = tab === "rewards" ? $("#rewards") : $("#collectibles");
+  const box = $("#inventory");
   if (!INV || fresh) put(box, `<p class="muted">Loading inventory…</p>`);
   const r = await fetch("/api/inventory" + (fresh ? "?fresh=1" : ""));
   INV = await r.json();
   if (INV.error) { put(box, `<div class="empty">${esc(INV.error)}</div>`); return; }
-  tab === "rewards" ? renderRewards() : renderCollectibles();
+  $("#boxDot").hidden = !(INV.counts || {}).unopened;
+  renderInventory();
 }
 
-function renderRewards() {
-  const wins = S.wins || [], drops = INV.claimed_drops || [], kick = normItems(INV.rewards), boxed = normItems(INV.boxed);
-  const byGame = {}; drops.forEach(d => (byGame[d.game || "Other"] ||= []).push(d));
-  put($("#rewards"), `
-    <div class="section"><h4>Won by the farmer</h4><span class="muted small">${wins.length}</span></div>
-    ${wins.length ? `<div class="items">${wins.map(w => itemCard({name: w.name, image: img(w.image), rarity: (w.rarity || "").toLowerCase(), type: w.kind, source: `${w.source || ""} · ${ago(w.ts)}`})).join("")}</div>` : `<div class="empty">Nothing yet — claimed drops and daily prizes show up here.</div>`}
-    ${boxed.length ? `<div class="section"><h4>Unopened</h4><span class="muted small">${boxed.length}</span></div><div class="items">${boxed.map(itemCard).join("")}</div>` : ""}
-    <div class="section"><h4>Claimed drops</h4><span class="muted small">${drops.length} · redeem in-game where a campaign needs a linked account</span></div>
-    ${drops.length ? Object.entries(byGame).map(([g, list]) => `<div class="small muted" style="margin:10px 0 6px;font-weight:600">${esc(g)}</div><div class="items">${list.map(d => itemCard({name: d.name, image: d.image, type: "drop", source: d.campaign})).join("")}</div>`).join("") : `<div class="empty">No claimed drops in current campaigns.</div>`}
-    <div class="section"><h4>Kick rewards</h4><span class="muted small">${INV.rewards_error ? "unavailable (" + esc(INV.rewards_error) + ")" : kick.length}</span></div>
-    ${kick.length ? `<div class="items">${kick.map(itemCard).join("")}</div>` : `<div class="empty">No items reported by Kick's rewards endpoint.</div>`}
-    <details style="margin-top:16px"><summary>Raw rewards data</summary><pre>${esc(JSON.stringify(INV.rewards, null, 1))}</pre></details>`);
-}
-
-let colFilter = {q: "", type: "", rarity: "", own: "owned"};
-function renderCollectibles() {
-  const all = normItems(INV.collectibles);
-  const types = [...new Set(all.map(i => i.type).filter(Boolean))], rars = RAR.filter(r => all.some(i => i.rarity === r));
-  const list = all.filter(i => (!colFilter.q || i.name.toLowerCase().includes(colFilter.q)) && (!colFilter.type || i.type === colFilter.type) && (!colFilter.rarity || i.rarity === colFilter.rarity)
-      && (colFilter.own === "all" || (colFilter.own === "owned") === i.owned))
-    .sort((a, b) => RAR.indexOf(a.rarity) - RAR.indexOf(b.rarity) || a.name.localeCompare(b.name));
-  const owned = all.filter(i => i.owned).length;
-  const comp = rars.map(r => { const t = all.filter(i => i.rarity === r), o = t.filter(i => i.owned).length; return [r, o, t.length]; });
-  put($("#collectibles"), `
+const SHOWS = [["owned", "Everything you own"], ["kick", "Kick items"], ["game", "Game drops"], ["collection", "Kick collection"]];
+const SORTS = [["new", "Newest"], ["rarity", "Rarity"], ["type", "Type"], ["name", "Name"]];
+let inv = {show: "owned", q: "", type: "", rarity: "", own: "owned", sort: "new"};
+function renderInventory() {
+  const all = INV.items || [], col = INV.collection || {by_rarity: [], owned: 0, total: 0}, cnt = INV.counts || {};
+  const unopened = all.filter(i => i.group === "unopened");
+  let pool = all.filter(i => i.group !== "unopened");
+  if (inv.show === "owned") pool = pool.filter(i => i.group !== "collection");
+  else if (inv.show === "collection") pool = pool.filter(i => i.group === "collection" && (inv.own === "all" || (inv.own === "owned") === i.owned));
+  else pool = pool.filter(i => i.group === inv.show);
+  const types = [...new Set(pool.map(i => i.type))].sort(), rars = RAR.filter(r => pool.some(i => i.rarity === r));
+  if (!types.includes(inv.type)) inv.type = "";
+  if (!rars.includes(inv.rarity)) inv.rarity = "";
+  const q = inv.q.trim().toLowerCase();
+  const list = pool.filter(i => (!q || `${i.name} ${i.source} ${i.game || ""}`.toLowerCase().includes(q))
+      && (!inv.type || i.type === inv.type) && (!inv.rarity || i.rarity === inv.rarity));
+  const ri = r => r ? RAR.indexOf(r) : 99;
+  const by = {new: (a, b) => (b.date || 0) - (a.date || 0), rarity: (a, b) => ri(a.rarity) - ri(b.rarity),
+    type: (a, b) => tl(a.type).localeCompare(tl(b.type)), name: () => 0}[inv.sort];
+  list.sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
+  const pct = col.total ? Math.round(col.owned / col.total * 100) : 0;
+  const errs = Object.entries(INV.errors || {});
+  const kinds = [["kick", "Kick items"], ["game", "game drops"]].filter(([k]) => cnt[k]).map(([k, l]) => `${cnt[k]} ${l}`);
+  put($("#inventory"), `
     <div class="completion">
-      <div class="stat"><b>${owned} / ${all.length}</b><span>collected · ${all.length ? Math.round(owned / all.length * 100) : 0}%</span><div class="bar thin" style="margin-top:6px"><i style="width:${all.length ? owned / all.length * 100 : 0}%"></i></div></div>
-      ${comp.map(([r, o, t]) => `<div class="stat"><b style="color:var(--${r})">${o} / ${t}</b><span style="text-transform:capitalize">${r}</span><div class="bar thin" style="margin-top:6px"><i style="width:${o / t * 100}%;background:var(--${r})"></i></div></div>`).join("")}
+      <div class="stat"><b>${col.owned} / ${col.total}</b><span>Kick collection · ${pct}%</span><div class="bar thin" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>
+      ${col.by_rarity.map(t => `<div class="stat"><b style="color:var(--${t.rarity})">${t.owned} / ${t.total}</b><span style="text-transform:capitalize">${t.rarity}</span><div class="bar thin" style="margin-top:6px"><i style="width:${t.owned / t.total * 100}%;background:var(--${t.rarity})"></i></div></div>`).join("")}
     </div>
+    ${unopened.length ? `<div class="notice" style="margin-bottom:14px"><b>${unopened.length} prize${unopened.length > 1 ? "s" : ""} waiting to be opened.</b>
+      ${INV.claim_mode === "backup" ? "You chose to claim and open rewards on Kick." : "The farmer opens these at its next refresh."}
+      <a href="https://kick.com/rewards-hub/inventory" target="_blank" rel="noopener">Open them on Kick ${ICON.out}</a>
+      <div class="items" style="margin-top:10px">${unopened.map(itemCard).join("")}</div></div>` : ""}
     <div class="filters">
-      <div class="seg">${[["owned", "Owned"], ["missing", "Missing"], ["all", "All"]].map(([k, l]) => `<button data-own="${k}" class="${colFilter.own === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <input type="search" id="cq" placeholder="Search ${all.length} collectibles" value="${esc(colFilter.q)}">
-      <select id="ct"><option value="">All types</option>${types.map(t => `<option ${t === colFilter.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-      <select id="cr"><option value="">All rarities</option>${rars.map(t => `<option ${t === colFilter.rarity ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      <select id="iShow" aria-label="Show">${SHOWS.map(([k, l]) => `<option value="${k}" ${k === inv.show ? "selected" : ""}>${l}${k === "owned" ? "" : ` (${k === "collection" ? col.total : cnt[k] || 0})`}</option>`).join("")}</select>
+      ${inv.show === "collection" ? `<div class="seg">${[["owned", "Collected"], ["missing", "Missing"], ["all", "All"]].map(([k, l]) => `<button data-own="${k}" class="${inv.own === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
+      <input type="search" id="iq" placeholder="Search names, campaigns, games" value="${esc(inv.q)}">
+      <select id="iType" aria-label="Type"><option value="">All types</option>${types.map(t => `<option value="${esc(t)}" ${t === inv.type ? "selected" : ""}>${esc(tl(t))}</option>`).join("")}</select>
+      <select id="iRar" aria-label="Rarity"><option value="">All rarities</option>${rars.map(t => `<option value="${t}" ${t === inv.rarity ? "selected" : ""}>${t[0].toUpperCase() + t.slice(1)}</option>`).join("")}</select>
+      <select id="iSort" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}" ${k === inv.sort ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>
       <span class="small muted" style="align-self:center">${list.length} shown</span>
     </div>
-    ${INV.collectibles_error ? `<div class="empty">Collectibles unavailable (${esc(INV.collectibles_error)}).</div>` : list.length ? `<div class="items">${list.map(itemCard).join("")}</div>` : `<div class="empty">No collectibles match.</div>`}
-    <details style="margin-top:16px"><summary>Raw collectibles data</summary><pre>${esc(JSON.stringify(INV.collectibles, null, 1))}</pre></details>`);
-  $("#cq").oninput = e => { colFilter.q = e.target.value.toLowerCase(); renderCollectibles(); $("#cq").focus(); $("#cq").setSelectionRange(99, 99); };
-  $("#ct").onchange = e => { colFilter.type = e.target.value; renderCollectibles(); };
-  $("#cr").onchange = e => { colFilter.rarity = e.target.value; renderCollectibles(); };
-  document.querySelectorAll("[data-own]").forEach(b => b.onclick = () => { colFilter.own = b.dataset.own; renderCollectibles(); });
+    ${inv.show === "owned" && kinds.length ? `<p class="small muted" style="margin-top:-4px">${kinds.join(" and ")}. Kick items include the ${col.owned} you've collected from the daily chest; see them alongside the ones you're missing under Kick collection.</p>` : ""}
+    ${inv.show === "game" ? `<p class="small muted" style="margin-top:-4px">In-game drops go to the game account you linked for that campaign. Kick's own inventory doesn't list them.</p>` : ""}
+    ${list.length ? `<div class="items">${list.map(itemCard).join("")}</div>` : `<div class="empty">Nothing matches.</div>`}
+    ${errs.length ? `<p class="small muted" style="margin-top:12px">Couldn't load part of your inventory from Kick: ${errs.map(([k, v]) => esc(k) + " (" + esc(v) + ")").join(", ")}. Try Refresh.</p>` : ""}`);
+  $("#iq").oninput = e => { inv.q = e.target.value; renderInventory(); const el = $("#iq"); el.focus(); el.setSelectionRange(99, 99); };
+  $("#iShow").onchange = e => { inv.show = e.target.value; renderInventory(); };
+  $("#iType").onchange = e => { inv.type = e.target.value; renderInventory(); };
+  $("#iRar").onchange = e => { inv.rarity = e.target.value; renderInventory(); };
+  $("#iSort").onchange = e => { inv.sort = e.target.value; renderInventory(); };
+  document.querySelectorAll("[data-own]").forEach(b => b.onclick = () => { inv.own = b.dataset.own; renderInventory(); });
 }
 
-// ---------- History tab ----------
-let histDays = "7", HIST = null, histAt = 0;
+// ---------- Logs: log, history table, trends chart ----------
+let logView = "log", histDays = "30", HIST = null, histAt = 0, histKey = "";
 async function loadHistory(force) {
-  if (!force && HIST && Date.now() - histAt < 60000) return renderHistory();
-  try { HIST = await (await fetch(`/api/history?days=${histDays}`)).json(); histAt = Date.now(); }
+  if (!force && HIST && histKey === histDays && Date.now() - histAt < 60000) return renderHist();
+  try { HIST = await (await fetch(`/api/history?days=${histDays}`)).json(); histAt = Date.now(); histKey = histDays; }
   catch (e) { return; }
-  renderHistory();
+  renderHist();
 }
+function renderHist() { if (logView === "history") renderHistory(); else if (logView === "trends") renderTrends(); }
+function renderLogs() {
+  const views = [["log", "Activity"], ["history", "History"], ["trends", "Trends"]];
+  const left = logView === "log" ? LOG_FILTERS.map(([k, label]) => `<button class="${k === logFilter ? "on" : ""}" data-logf="${k}">${label}</button>`)
+    : [["7", "Last 7 days"], ["30", "Last 30 days"], ["all", "All"]].map(([k, l]) => `<button class="${k === histDays ? "on" : ""}" data-hist="${k}">${l}</button>`);
+  put($("#logbar"), left.join("") + `<span class="seg">${views.map(([k, l]) => `<button class="${k === logView ? "on" : ""}" data-view="${k}">${l}</button>`).join("")}</span>`);
+  $("#logbar").querySelectorAll("[data-logf]").forEach(b => b.onclick = () => { logFilter = b.dataset.logf; renderLogs(); });
+  $("#logbar").querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { histDays = b.dataset.hist; renderLogs(); loadHistory(true); });
+  $("#logbar").querySelectorAll("[data-view]").forEach(b => b.onclick = () => { logView = b.dataset.view; renderLogs(); });
+  $("#log").hidden = logView !== "log"; $("#history").hidden = logView !== "history"; $("#trends").hidden = logView !== "trends";
+  if (logView === "log") renderLog(); else loadHistory(false);
+}
+
+// Trends: one bar per day, watch time and XP as two charts on a shared day axis (never two y-scales).
+function niceMax(v) { if (!(v > 0)) return 1; const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
+function barChart(days, key, max, ticks, fmtTick, fmtTip, W) {
+  const H = 150, pl = 40, pr = 6, pt = 6, pb = 20, iw = W - pl - pr, ih = H - pt - pb, slot = iw / days.length;
+  const bw = Math.max(2, Math.min(26, slot - Math.max(2, slot * .28))), every = Math.ceil(days.length / Math.max(1, Math.floor(iw / 64)));
+  const Y = v => pt + ih - v / max * ih;
+  let g = ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v ? 'stroke-dasharray="2 3"' : ""}/><text x="${pl - 8}" y="${Y(v) + 3}" text-anchor="end">${fmtTick(v)}</text>`).join("");
+  days.forEach((d, i) => {
+    const x = pl + i * slot + (slot - bw) / 2, v = d[key];
+    if (v > 0) { const h = Math.max(1.5, v / max * ih), r = Math.min(4, bw / 2, h);
+      g += `<path class="bar-r${d.today ? " today" : ""}" d="M${x},${pt + ih}V${pt + ih - h + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${pt + ih}Z"/>`; }
+    g += `<rect class="hit" x="${pl + i * slot}" y="${pt}" width="${slot}" height="${ih}" data-tip="${esc(fmtTip(d))}"/>`;
+    if (i % every === 0 || i === days.length - 1 && days.length < 9)
+      g += `<text x="${pl + i * slot + slot / 2}" y="${H - 5}" text-anchor="middle">${d.today ? "Today" : new Date(d.day + "T12:00:00").toLocaleDateString([], days.length > 10 ? {month: "short", day: "numeric"} : {weekday: "short"})}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img">${g}</svg>`;
+}
+function renderTrends() {
+  if (!HIST) return;
+  const el = $("#trends"), W = Math.max(320, (el.clientWidth || 900) - 38);
+  const days = HIST.rows.slice().reverse().map(r => ({...r, h: r.watched != null ? r.watched / 3600 : null}));
+  if (!days.length) { put(el, `<div class="empty">No days recorded yet.</div>`); return; }
+  const label = d => d.today ? "Today so far" : new Date(d.day + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+  const wd = days.filter(d => d.h != null && !d.today), xd = days.filter(d => d.xp != null && !d.today);
+  const avgH = wd.length ? wd.reduce((a, d) => a + d.h, 0) / wd.length : null, avgX = xd.length ? xd.reduce((a, d) => a + d.xp, 0) / xd.length : null;
+  const xmax = niceMax(Math.max(1, ...days.map(d => d.xp || 0)));
+  put(el, `<div class="card trend"><div class="hd"><b>Watch time</b><span>${avgH != null ? `avg ${hm(avgH * 3600)} / day` : ""}</span></div>
+      ${barChart(days, "h", 24, [0, 12, 24], v => v + "h", d => `${label(d)} · ${d.h != null ? hm(d.h * 3600) + " watched" : "not recorded"}`, W)}</div>
+    <div class="card trend"><div class="hd"><b>XP earned</b><span>${avgX != null ? `avg ${n(Math.round(avgX))} / day` : ""}</span></div>
+      ${barChart(days, "xp", xmax, [0, xmax / 2, xmax], v => v >= 1000 ? (v / 1000) + "k" : v, d => `${label(d)} · ${d.xp != null ? n(d.xp) + " XP" : "not recorded"}${d.level_up ? " · reached level " + d.level_up : ""}`, W)}</div>`);
+  const tip = $("#tip");
+  el.querySelectorAll(".hit").forEach(h => {
+    h.onmousemove = e => { tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 28 + "px"; tip.textContent = h.dataset.tip; };
+    h.onmouseleave = () => tip.style.display = "none";
+  });
+}
+window.addEventListener("resize", () => { if (tab === "activity" && logView === "trends") { $("#trends")._html = null; renderTrends(); } });
+
 function hm(sec) {
   if (sec == null) return null;
   const m = Math.round(sec / 60), h = Math.floor(m / 60), r = m % 60;
@@ -536,9 +810,6 @@ function names(list) {
   return `<span title="${esc(list.join("\n"))}">${esc(list[0])}</span>${more}`;
 }
 function renderHistory() {
-  put($("#histbar"), [["7", "Last 7 days"], ["30", "Last 30 days"], ["all", "All"]].map(([k, l]) =>
-    `<button class="${k === histDays ? "on" : ""}" data-hist="${k}">${l}</button>`).join(""));
-  $("#histbar").querySelectorAll("[data-hist]").forEach(b => b.onclick = () => { histDays = b.dataset.hist; loadHistory(true); });
   if (!HIST) return;
   const dash = `<span class="none">–</span>`, t = HIST.totals;
   const label = r => r.today ? "Today" : new Date(r.day + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
@@ -564,9 +835,6 @@ const LOG_FILTERS = [["all", "All"], ["drops", "Drop progress"], ["stream", "Str
   ["reward", "Claims & rewards"], ["problems", "Problems"], ["account", "Account & app"]];
 let logFilter = "all";
 function renderLog() {
-  put($("#logbar"), LOG_FILTERS.map(([k, label]) =>
-    `<button class="${k === logFilter ? "on" : ""}" data-logf="${k}">${label}</button>`).join(""));
-  $("#logbar").querySelectorAll("[data-logf]").forEach(b => b.onclick = () => { logFilter = b.dataset.logf; renderLog(); });
   const keep = e => logFilter === "all" || (logFilter === "problems" ? e.level === "warn"
     : logFilter === "account" ? (e.kind || "app") === "account" || (e.kind || "app") === "app"
     : e.kind === logFilter);
@@ -608,19 +876,22 @@ function renderSettings() {
     <label class="switch"><input type="checkbox" data-set="${k}" ${s[k] ? "checked" : ""}><span></span></label></div>`;
   const blocked = Object.entries(S.blocked || {});
   put($("#settings"), `<div class="card">
-    ${row("auto_claim", "Auto-claim", "Claim finished drops and spin the daily reward chest automatically.")}
-    ${row("auto_unbox", "Auto-open rewards", "Open won rewards so they land in your collectibles.")}
+    <div class="kv" style="grid-template-columns:1fr"><div><div>Claiming rewards</div><div class="small muted">Finished drops and reward chests (daily, weekly and event cases). Either way you never lose one.</div></div>
+      <div class="choice">${[["instant", "Claim right away", "The farmer claims and opens them as soon as they're ready."],
+        ["backup", "I'll claim them on Kick", "Leaves them for you, so you get the reveal on Kick. If you forget, the farmer claims them just before they'd be lost: drops on the campaign's last day, the daily chest 2 hours before it resets, weekly and event chests 12 hours before. It leaves those unopened for you."]]
+        .map(([k, l, h]) => `<label class="${(s.claim_mode || "instant") === k ? "on" : ""}"><input type="radio" name="claimMode" value="${k}" ${(s.claim_mode || "instant") === k ? "checked" : ""}><span><b>${l}</b><br><span class="small muted">${h}</span></span></label>`).join("")}</div></div>
     ${row("idle_watch", "Watch when no drops are live", "Keeps earning XP and daily-reward minutes between campaigns.")}
     ${row("skip_unlinked", "Skip campaigns needing an unlinked game account", "Their drops can't be redeemed until you link the account.")}
-    <div class="kv" style="grid-template-columns:1fr"><div><div>Preferred channels for idle watching</div><div class="small muted">Comma-separated slugs, used before your followed channels.</div></div>
+    <div class="kv" style="grid-template-columns:1fr"><div><div>Preferred channels for idle watching</div><div class="small muted">Channel names (as in kick.com/<i>name</i>), separated by commas, in order of preference. When no drops are live the farmer watches the first one that's live, and switches to it when it goes live. If none are live, it uses your followed channels, then popular ones.</div></div>
       <div class="row"><input type="text" id="idleCh" value="${esc((s.idle_channels || []).join(", "))}"><button id="idleSave">Save</button></div></div>
     <div class="kv" style="grid-template-columns:1fr"><div><div>Skipped streams</div><div class="small muted">Streams that stopped giving progress are skipped for 2 hours.</div></div>
-      <div>${blocked.length ? blocked.map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)} · ${dur(v - S.now)} <a href="#" data-unblock="${esc(k)}">✕</a></span>`).join("") : `<span class="small muted">None</span>`}</div></div>
+      <div>${blocked.length ? blocked.map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)} · ${dur(v - S.now)} <button data-unblock="${esc(k)}" style="padding:1px 7px;font-size:10px">Unskip</button></span>`).join("") : `<span class="small muted">None</span>`}</div></div>
     ${versionRow()}
     <div class="kv"><div><div>Account</div><div class="small muted">${S.user ? "Signed in as " + esc(S.user.username) : "Not signed in"}</div></div><button id="logoutBtn">Sign out</button></div>
   </div>`);
   $("#settings").querySelectorAll("[data-set]").forEach(cb => cb.onchange = () => saveSettings({[cb.dataset.set]: cb.checked}));
-  $("#idleSave").onclick = () => saveSettings({idle_channels: $("#idleCh").value.split(/[\s,]+/).map(x => x.trim().toLowerCase()).filter(Boolean)});
+  $("#settings").querySelectorAll("[name=claimMode]").forEach(r => r.onchange = () => { $("#settings")._html = null; saveSettings({claim_mode: r.value}); });
+  $("#idleSave").onclick = () => { $("#settings")._html = null; saveSettings({idle_channels: $("#idleCh").value.split(/[\s,]+/).map(x => x.trim().toLowerCase().replace(/^.*kick\.com\//, "").replace(/[/?#].*$/, "")).filter(Boolean)}); };
   $("#settings").querySelectorAll("[data-unblock]").forEach(a => a.onclick = e => { e.preventDefault(); post("/api/action", {action: "unblock", slug: a.dataset.unblock}).then(load); });
   $("#checkUpd").onclick = async () => {
     $("#checkUpd").disabled = true; $("#checkUpd").textContent = "Checking…";
@@ -634,17 +905,47 @@ $("#tabs").onclick = e => {
   tab = b.dataset.tab;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("main > section[id^=tab-]").forEach(s => s.hidden = s.id !== "tab-" + tab);
-  if (tab === "rewards" || tab === "collectibles") loadInv(false);
-  else if (tab === "history") loadHistory(false);
+  if (tab === "inventory") loadInv(false);
   else render();
 };
-document.addEventListener("click", e => {
-  const a = e.target.closest("[data-go]"); if (!a) return;
-  e.preventDefault(); document.querySelector(`#tabs [data-tab="${a.dataset.go}"]`).click();
-  $("#tabs").scrollIntoView({behavior: "smooth"});
-});
+// One key: shows the moon in light mode and the sun in dark mode. Until it's pressed, the Mac's setting decides.
+const darkNow = () => { const t = localStorage.getItem("theme") || "auto"; return t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
+function paintTheme() {
+  document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
+  $("#themeBtn").innerHTML = darkNow() ? ICON.sun : ICON.moon;
+  $("#themeBtn").title = darkNow() ? "Switch to light" : "Switch to dark";
+}
+$("#themeBtn").onclick = () => { localStorage.setItem("theme", darkNow() ? "light" : "dark"); paintTheme(); if (logView === "trends") { $("#trends")._html = null; renderTrends(); } };
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paintTheme);
+paintTheme();
+// the scroll bar shows while scrolling and fades a second after
+let scrollT;
+addEventListener("scroll", () => {
+  document.documentElement.classList.add("scrolling"); clearTimeout(scrollT);
+  scrollT = setTimeout(() => document.documentElement.classList.remove("scrolling"), 1000);
+}, {passive: true, capture: true});
+// Window with no title bar (Mac and Windows): drag it by the empty parts of the top row
+const chrome = document.documentElement.classList;
+if (chrome.contains("macchrome") || chrome.contains("winchrome")) {
+  const api = () => window.pywebview?.api;
+  $("header").addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.detail > 1 || e.target.closest("button,a,input,select,.tabs") || !api()?.drag_start) return;
+    e.preventDefault(); api().drag_start();
+  });
+  if (chrome.contains("winchrome")) {
+    const keys = $("#winKeys"), [kMin, kMax, kClose] = keys.children;
+    kMin.innerHTML = ICON.wmin; kClose.innerHTML = ICON.wclose;
+    const paintMax = async () => { const m = await api()?.maximized?.(); kMax.innerHTML = m ? ICON.wrestore : ICON.wmax; kMax.title = m ? "Restore" : "Maximise"; };
+    keys.querySelectorAll("[data-win]").forEach(b => b.onclick = async () => { await api()?.[b.dataset.win]?.(); setTimeout(paintMax, 150); });
+    $("header").addEventListener("dblclick", e => { if (!e.target.closest("button,a,input,select,.tabs")) api()?.toggle_maximize?.().then(() => setTimeout(paintMax, 150)); });
+    addEventListener("resize", () => setTimeout(paintMax, 100));
+    const show = () => { keys.hidden = false; paintMax(); };
+    window.pywebview?.api ? show() : addEventListener("pywebviewready", show);
+  }
+}
+$("#switchBtn").onclick = () => post("/api/action", {action: "switch"}).then(load);
 $("#pauseBtn").onclick = () => post("/api/action", {action: S.paused ? "resume" : "pause"}).then(load);
-$("#refreshBtn").onclick = () => { post("/api/action", {action: "refresh"}).then(load); if (tab === "rewards" || tab === "collectibles") loadInv(true); };
+$("#refreshBtn").onclick = () => { post("/api/action", {action: "refresh"}).then(load); if (tab === "inventory") loadInv(true); };
 $("#browserLogin").onclick = () => post("/api/login/browser").then(load);
 $("#tokenSave").onclick = async () => {
   const r = await post("/api/login/token", {token: $("#tokenInput").value});

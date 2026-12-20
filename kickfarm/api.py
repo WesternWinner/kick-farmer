@@ -131,6 +131,12 @@ class KickAPI:
     async def rewards(self) -> Any:
         return (await self.get(f"{WEB}/v1/rewards")).get("data")
 
+    async def owned_rewards(self) -> List[Dict[str, Any]]:
+        """Everything in your Kick inventory, with the date you got it (Dec 2026 inventory)."""
+        # without include_daily_rewards Kick leaves out the daily chest's prizes
+        d = (await self.get(f"{WEB}/v2/rewards?include_daily_rewards=true")).get("data") or {}
+        return d.get("rewards") or [] if isinstance(d, dict) else d
+
     async def boxed_rewards(self) -> List[Dict[str, Any]]:
         d = (await self.get(f"{WEB}/v1/rewards/boxed")).get("data") or {}
         return d.get("rewards") or [] if isinstance(d, dict) else d

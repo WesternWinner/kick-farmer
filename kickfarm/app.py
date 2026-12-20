@@ -94,17 +94,154 @@ def window_selftest() -> str:
 
 
 def run_window(port: int) -> None:
-    url = dashboard_url(port)
+    from kickfarm import __version__
+    # the version in the address means a copy of an older dashboard saved by the window is
+    # never shown after an update
+    mac, win32 = sys.platform == "darwin", os.name == "nt"
+    url = dashboard_url(port) + "?v=" + __version__ + ("&chrome=mac" if mac else "&chrome=win" if win32 else "")
     try:
         if os.name == "nt" and FROZEN:
             _win_unblock()
         import webview
-        webview.create_window(APP_NAME, url, width=1240, height=880, min_size=(420, 500))
+        api = _MacWindowApi() if mac else _WinWindowApi() if win32 else None
+        win = webview.create_window(APP_NAME, url, width=1240, height=880, min_size=(420, 500), js_api=api)
+        if mac:
+            win.events.before_show += lambda: _mac_hide_titlebar(win)
+            win.events.shown += lambda: setattr(api, "_native", win.native)
+        elif win32:
+            win.events.shown += lambda: api._attach(win)
         webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
     except Exception:  # no usable window engine: show the dashboard in the browser instead
         log.exception("Dashboard window failed; opening it in the browser")
         import webbrowser
         webbrowser.open(url)
+
+
+class _MacWindowApi:
+    """Called by the page: drag the window by the top row while the mouse button is held."""
+
+    def drag_start(self):
+        import AppKit
+        from PyObjCTools import AppHelper
+
+        def begin():
+            w = getattr(self, "_native", None) or AppKit.NSApp().mainWindow()
+            if w is None:
+                return
+            m0, o0 = AppKit.NSEvent.mouseLocation(), w.frame().origin
+            start = (m0.x, m0.y, o0.x, o0.y)
+
+            def tick(timer):
+                if not AppKit.NSEvent.pressedMouseButtons() & 1:
+                    timer.invalidate()
+                    return
+                m = AppKit.NSEvent.mouseLocation()
+                w.setFrameOrigin_(AppKit.NSMakePoint(start[2] + m.x - start[0], start[3] + m.y - start[1]))
+            AppKit.NSTimer.scheduledTimerWithTimeInterval_repeats_block_(1 / 120, True, tick)
+        AppHelper.callAfter(begin)
+
+
+def _mac_hide_titlebar(win) -> None:
+    """No title strip: the page runs to the top edge and the window buttons sit over it."""
+    try:
+        import AppKit
+        from PyObjCTools import AppHelper
+
+        def apply():
+            w = win.native
+            w.setStyleMask_(w.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
+            w.setTitlebarAppearsTransparent_(True)
+            w.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+            # pywebview paints the title strip with the window colour; make it see-through
+            bar = w.contentView().superview().subviews().lastObject()
+            if hasattr(bar, "setBackgroundColor_"):
+                bar.setBackgroundColor_(AppKit.NSColor.clearColor())
+        AppHelper.callAfter(apply)
+    except Exception:
+        log.exception("Couldn't hide the window's title bar")
+
+
+class _WinWindowApi:
+    """Windows: no title bar. The page draws its own minimise / maximise / close keys and its
+    top row moves the window. The left, right and bottom edges stay Windows' own, so resizing,
+    snapping, the shadow and Win+arrow keys work as in any other window."""
+
+    def _attach(self, win) -> None:
+        try:
+            import ctypes
+            from ctypes import wintypes
+            from System import Action  # noqa  (pythonnet, loaded by the window engine)
+
+            self._win, form = win, win.native
+            self._form = form
+            u32, cc = ctypes.WinDLL("user32"), ctypes.WinDLL("comctl32")
+            self._u32 = u32
+            LRESULT = ctypes.c_ssize_t
+            PROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                      wintypes.LPARAM, ctypes.c_size_t, ctypes.c_size_t)
+            cc.DefSubclassProc.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            cc.DefSubclassProc.restype = LRESULT
+            cc.SetWindowSubclass.argtypes = [wintypes.HWND, PROC, ctypes.c_size_t, ctypes.c_size_t]
+            u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            u32.IsZoomed.argtypes = [wintypes.HWND]
+            u32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
+
+            class CALC(ctypes.Structure):
+                _fields_ = [("rgrc", wintypes.RECT * 3), ("lppos", ctypes.c_void_p)]
+
+            def edge(hwnd) -> int:  # height of the frame Windows hides off-screen when maximised
+                try:
+                    dpi = u32.GetDpiForWindow(hwnd)
+                    return u32.GetSystemMetricsForDpi(33, dpi) + u32.GetSystemMetricsForDpi(92, dpi)
+                except Exception:
+                    return u32.GetSystemMetrics(33) + u32.GetSystemMetrics(92)
+
+            def proc(hwnd, msg, wp, lp, _id, _data):
+                if msg == 0x0083 and wp:  # WM_NCCALCSIZE: keep the side/bottom frame, drop the top
+                    r = ctypes.cast(lp, ctypes.POINTER(CALC)).contents.rgrc[0]
+                    top = r.top
+                    res = cc.DefSubclassProc(hwnd, msg, wp, lp)
+                    r.top = top + (edge(hwnd) if u32.IsZoomed(hwnd) else 0)
+                    return res
+                return cc.DefSubclassProc(hwnd, msg, wp, lp)
+
+            self._proc = PROC(proc)  # keep a reference so it isn't freed
+
+            def apply():
+                hwnd = int(form.Handle.ToInt64())
+                self._hwnd = hwnd
+                cc.SetWindowSubclass(hwnd, self._proc, 1, 0)
+                # SWP_FRAMECHANGED | NOMOVE | NOSIZE | NOZORDER | NOACTIVATE
+                u32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0020 | 0x2 | 0x1 | 0x4 | 0x10)
+            form.Invoke(Action(apply))
+        except Exception:
+            log.exception("Couldn't hide the window's title bar")
+
+    def _ui(self, fn) -> None:
+        from System import Action
+        self._form.BeginInvoke(Action(fn))
+
+    def drag_start(self):
+        def go():  # hand the press to Windows as a title-bar drag (also gives drag-to-snap)
+            self._u32.ReleaseCapture()
+            self._u32.SendMessageW(self._hwnd, 0x00A1, 2, 0)  # WM_NCLBUTTONDOWN, HTCAPTION
+        self._ui(go)
+
+    def minimize(self):
+        self._win.minimize()
+
+    def toggle_maximize(self):
+        if self._u32.IsZoomed(self._hwnd):
+            self._win.restore()
+        else:
+            self._win.maximize()
+
+    def maximized(self):
+        return bool(self._u32.IsZoomed(self._hwnd))
+
+    def close(self):
+        self._win.destroy()
 
 
 # ---------------------------------------------------------------- macOS window launching

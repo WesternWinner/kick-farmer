@@ -15,8 +15,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "skip_unlinked": False,  # skip campaigns whose game account isn't linked
     "idle_watch": True,      # with no drop to farm, keep watching for XP + daily reward
     "idle_channels": [],     # preferred channels for idle watching (else followed, else top)
-    "auto_claim": True,      # claim finished drops and the daily chest
-    "auto_unbox": True,      # open won rewards so they show up in your inventory
+    # "instant": claim finished drops and reward chests and open them right away.
+    # "backup": leave them for you to claim and open on Kick; claim them just before they'd
+    #           expire if you haven't (left unopened, so you still get the reveal on Kick).
+    "claim_mode": "instant",
     "port": 8787,
     "skip_version": "",      # update the user chose to skip in the menu (still shown in Settings)
 }
@@ -44,8 +46,15 @@ def write_json(name: str, value: Any, private: bool = False) -> None:
 
 
 def load_settings() -> Dict[str, Any]:
+    saved = read_json("settings.json", {})
     s = dict(DEFAULT_SETTINGS)
-    s.update(read_json("settings.json", {}))
+    s.update(saved)
+    if "claim_mode" not in saved and "auto_claim" in saved:
+        # before 1.4 there were two switches; anyone who turned either off claims on Kick
+        s["claim_mode"] = "instant" if saved.get("auto_claim", True) and \
+            saved.get("auto_unbox", True) else "backup"
+    if s.get("claim_mode") not in ("instant", "backup"):
+        s["claim_mode"] = "instant"
     return s
 
 

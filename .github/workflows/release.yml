@@ -58,6 +58,30 @@ jobs:
           Remove-Item Env:KICKFARM_NO_UNBLOCK
           $r = Try-Load "with the fix"
           if ($r -ne "window ok") { exit 1 }
+      - name: Screenshot the dashboard window (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP "kf-shot"
+          Start-Process "dist/Kick Farmer/Kick Farmer.exe"
+          Start-Sleep 15
+          Start-Process "dist/Kick Farmer/Kick Farmer.exe"   # second launch opens the window
+          Start-Sleep 30
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("window-shot.png")
+          Get-Content "$env:APPDATA/kickfarm/window.log" -ErrorAction SilentlyContinue
+          Get-Process "Kick Farmer" -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: window-shot
+          path: window-shot.png
+          if-no-files-found: ignore
       - name: Package (Mac)
         if: runner.os == 'macOS'
         run: |

@@ -8,10 +8,10 @@ import shutil
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import history, store
+from . import history, inventory, store
 from .api import AuthError, KickAPI, KickError
 from .planner import (is_farmable, live_categories, merge_campaigns, order_campaigns,
-                      rank_streams, stream_ok, xp_stats)
+                      parse_ts, rank_streams, stream_ok, xp_stats)
 from .watcher import Watcher
 
 log = logging.getLogger("kickfarm")
@@ -25,6 +25,10 @@ BLOCK_FOR = 2 * 3600      # how long a stalled stream is skipped
 STALL_WARN = 10 * 60      # mention it in Activity when a stream has given nothing for this long
 ELSEWHERE_SETTLE = 10 * 60  # progress this soon after switching may still be for the old stream
 ELSEWHERE_WINDOW = 20 * 60  # progress we didn't earn, seen this recently, means another device
+# "Claim on Kick" mode: how long before a reward would be lost the farmer claims it for you
+BACKUP_DROP_MARGIN = 24 * 3600    # drop rewards: the last day of the campaign
+BACKUP_CHEST_MARGIN = 2 * 3600    # daily reward chest: the last 2 hours before it resets
+BACKUP_EVENT_MARGIN = 12 * 3600   # weekly and event chests
 
 
 def _find_label(v: Any) -> Optional[str]:
@@ -43,6 +47,34 @@ def _find_label(v: Any) -> Optional[str]:
             if r:
                 return r
     return None
+
+
+def dedupe_wins(wins: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Older versions recorded a prize twice: once when claiming it and again when opening it
+    (daily chests showed up as the chest's name plus the prize). Keep one entry per prize."""
+    out: List[Dict[str, Any]] = []
+    for w in wins:  # newest first
+        twin = next((o for o in out[-6:] if abs((o.get("ts") or 0) - (w.get("ts") or 0)) < 600
+                     and (o.get("name") == w.get("name")
+                          or (w.get("kind") == "daily" and not w.get("image")
+                              and o.get("source") == w.get("source")))), None)
+        if twin is None:
+            out.append(dict(w))
+            continue
+        for k in ("image", "rarity"):  # keep the most complete version of the prize
+            if not twin.get(k) and w.get(k):
+                twin[k] = w[k]
+        if w.get("kind") not in (None, "daily", "drop"):  # the opened prize's emote/badge type
+            twin.setdefault("type", w["kind"])
+        if twin.get("kind") not in ("daily", "drop") and w.get("kind") in ("daily", "drop"):
+            twin["type"], twin["kind"] = twin.get("kind"), w["kind"]
+    return out
+
+
+def _when(ts: float) -> str:
+    """'Sat 4:30 PM' (strftime's no-padding flags differ between Mac and Windows)."""
+    t = time.localtime(ts)
+    return time.strftime("%a ", t) + str(t.tm_hour % 12 or 12) + time.strftime(":%M %p", t)
 
 
 def _join(names: List[str]) -> str:
@@ -72,7 +104,8 @@ class Engine:
         self.reconnects_seen = 0
         self.claimed_keys = set(store.read_json("claims.json", []))
         self.events: collections.deque = collections.deque(store.load_events(), maxlen=500)
-        self.wins: collections.deque = collections.deque(store.read_json("wins.json", []), maxlen=1000)
+        self.wins: collections.deque = collections.deque(
+            dedupe_wins(store.read_json("wins.json", [])), maxlen=1000)
         self.daily: Dict[str, Dict[str, Any]] = store.read_json("daily.json", {})
         history.backfill_xp(self.daily, self.xp)
         self.last_watch_tick: Optional[float] = None
@@ -83,6 +116,10 @@ class Engine:
         self.elsewhere_warned = 0.0
         self.watch_stopped = 0.0
         self.explain = False  # say what the next search decided (after a settings change)
+        self.last_idle_check = 0.0
+        self.last_prize: Optional[Dict[str, Any]] = None  # newest daily-chest prize in your inventory
+        self.last_prize_key: Optional[str] = None
+        self.ready_told: set = set()  # rewards we told you are waiting for you on Kick
         self.last_refresh = self.last_campaigns = self.last_search = 0.0
         self.last_compact = time.time()
         self.wake = asyncio.Event()
@@ -118,7 +155,13 @@ class Engine:
         store.save_settings(self.settings)
         self.campaigns = merge_campaigns(self.raw_campaigns, self.progress)
         self._log_settings_change(old_order, old_off, patch)
-        self.last_search = 0  # re-plan right away (priority may have changed)
+        self.last_search = self.last_idle_check = 0  # re-plan right away
+        if "claim_mode" in patch:
+            self.event("Rewards: " + ("the farmer claims and opens them as soon as they're ready"
+                                      if self.settings["claim_mode"] == "instant" else
+                                      "you claim them on Kick; the farmer claims any you forget "
+                                      "just before they'd expire"), kind="app")
+            self.last_refresh = 0
         self.poke()
 
     def _log_settings_change(self, old_order: List[str], old_off: set, patch: Dict[str, Any]) -> None:
@@ -271,7 +314,9 @@ class Engine:
                 self.unit_marks[c["id"]] = (c["units"], now)
                 if units >= 0 and c["units"] > units:
                     self.stalls.pop(c["id"], None)
-                    self.event(self._progress_msg(c, c["units"] - units), kind="drops")
+                    if any(not r["claimed"] and not r["claimable"] for r in c["rewards"]):
+                        # finished campaigns keep counting minutes; that's just noise in Activity
+                        self.event(self._progress_msg(c, c["units"] - units), kind="drops")
                     self._check_elsewhere(c, now)
         ids = {c["id"]: c for c in self.campaigns}
         if self.seen_campaigns is not None:
@@ -282,13 +327,28 @@ class Engine:
                 self.event(f"Drop campaign ended: {self.campaign_names.get(cid, cid)}", kind="drops")
         self.seen_campaigns = set(ids)
         self.campaign_names = {cid: c["name"] for cid, c in ids.items()}
-        if self.settings.get("auto_claim"):
-            await self._claim_drops()
+        await self._claim_drops()
         await self._daily()
+        await self._last_prize()
         await self._level()
-        if self.settings.get("auto_unbox"):
+        if self.instant():
             await self._unbox()
         self.last_refresh = time.time()
+
+    def instant(self) -> bool:
+        return self.settings.get("claim_mode", "instant") != "backup"
+
+    def _claim_now(self, key: str, what: str, ends: Optional[float], margin: float) -> bool:
+        """Instant mode claims right away. Claim-on-Kick mode leaves it for you until it's
+        about to expire, and says once in Activity that it's waiting."""
+        if self.instant() or not ends or ends - time.time() <= margin:
+            return True
+        if key not in self.ready_told:
+            self.ready_told.add(key)
+            self.event(f"{what} is ready to claim on Kick. If you haven't by "
+                       f"{_when(ends - margin)}, the farmer "
+                       "claims it for you", "success", kind="reward")
+        return False
 
     async def _claim_drops(self) -> None:
         claimed_any = False
@@ -296,9 +356,14 @@ class Engine:
             for r in c["rewards"]:
                 if not r["claimable"]:
                     continue
+                if not self._claim_now(f"drop:{r['id']}", f"{r['name']} ({c['name']})",
+                                       c.get("ends_at"), BACKUP_DROP_MARGIN):
+                    continue
                 try:
                     await self.api.claim_drop(r["id"], c["id"])
-                    self.event(f"Claimed drop: {r['name']} ({c['name']})", "success", kind="reward")
+                    self.event(f"Claimed drop: {r['name']} ({c['name']})"
+                               + ("" if self.instant() else " before the campaign ends"),
+                               "success", kind="reward")
                     self._win(r["name"], "drop", c["name"], r.get("image"))
                     claimed_any = True
                 except KickError as e:
@@ -321,13 +386,22 @@ class Engine:
                 cond.get("threshold") and (cond.get("progress") or 0) >= cond["threshold"])
             if status in ("claimed", "expired", "locked") or not done:
                 continue
-            key = f"{ch.get('id')}@{(ch.get('window') or {}).get('starts_at', '')}"
-            if key in self.claimed_keys or not self.settings.get("auto_claim"):
+            win = ch.get("window") or ch.get("active_period") or {}
+            key = f"{ch.get('id')}@{win.get('starts_at', '')}"
+            if key in self.claimed_keys:
+                continue
+            daily = ch.get("recurrence") == "daily" or "daily" in (ch.get("name") or "").lower()
+            if not self._claim_now("chest:" + key, ch.get("name") or "A reward chest",
+                                   parse_ts(win.get("ends_at")),
+                                   BACKUP_CHEST_MARGIN if daily else BACKUP_EVENT_MARGIN):
                 continue
             try:
                 res = await self.api.claim_challenge(ch["id"])
                 prize = _find_label(res.get("data") if isinstance(res, dict) else res)
-                self.event(f"Claimed {ch.get('name')}" + (f" - won {prize}" if prize else ""),
+                if prize == ch.get("name"):
+                    prize = None
+                self.event(f"Claimed {ch.get('name')}" + (f" - won {prize}" if prize else "")
+                           + ("" if self.instant() else " before it reset (left unopened for you)"),
                            "success", kind="reward")
                 self._win(prize or ch.get("name"), "daily", ch.get("name"), None)
             except KickError as e:
@@ -340,6 +414,24 @@ class Engine:
             self.streak = await self.api.streak()
         except KickError:
             pass
+
+    async def _last_prize(self) -> None:
+        """Your newest daily-chest prize, wherever it was claimed (on Kick or by the farmer).
+        Looked up once at start and again each time a daily chest is claimed."""
+        key = "|".join(str(c.get("claimed_at")) for c in self.challenges
+                       if c.get("recurrence") == "daily" or "daily" in (c.get("name") or "").lower())
+        if key == self.last_prize_key and self.last_prize is not None:
+            return
+        try:
+            owned = await self.api.owned_rewards()
+        except (KickError, AttributeError):
+            return
+        daily = [r for r in owned if r.get("source") == "daily_rewards" and r.get("obtained_at")]
+        if daily:
+            r = max(daily, key=lambda r: parse_ts(r["obtained_at"]) or 0)
+            self.last_prize = {"name": r.get("display_label"), "rarity": r.get("rarity"),
+                               "image": r.get("thumbnail_url"), "ts": parse_ts(r["obtained_at"])}
+        self.last_prize_key = key
 
     async def _level(self) -> None:
         lv = await self.api.level()
@@ -364,11 +456,27 @@ class Engine:
         try:
             await self.api.mark_unboxed([b["id"] for b in boxed if b.get("id")])
             for b in boxed:
-                self._win(b.get("display_label"), b.get("type") or "reward",
-                          b.get("source_label"), b.get("thumbnail_url"), b.get("rarity"))
+                self._opened(b)
             self.event("Opened " + ", ".join(b.get("display_label") or "?" for b in boxed), "success", kind="reward")
         except KickError as e:
             self.event(f"Could not open rewards: HTTP {e.status}", "warn", kind="reward")
+
+    def _opened(self, b: Dict[str, Any]) -> None:
+        """A prize was revealed: fill in the win we recorded when claiming it (a chest's
+        prize, or a drop's image and rarity) instead of recording it a second time."""
+        name, source = b.get("display_label"), b.get("source_label")
+        now = time.time()
+        for w in list(self.wins)[:20]:
+            if now - (w.get("ts") or 0) > 3 * 86400:
+                break
+            if w.get("name") == name or (w.get("kind") == "daily" and w.get("source") == source
+                                         and not w.get("image")):
+                w.update(name=name or w.get("name"), type=b.get("type") or w.get("type"),
+                         image=b.get("thumbnail_url") or w.get("image"),
+                         rarity=b.get("rarity") or w.get("rarity"))
+                store.write_json("wins.json", list(self.wins))
+                return
+        self._win(name, b.get("type") or "reward", source, b.get("thumbnail_url"), b.get("rarity"))
 
     def _win(self, name, kind, source, image, rarity=None) -> None:
         self.wins.appendleft({"ts": time.time(), "name": name, "kind": kind, "source": source,
@@ -449,14 +557,39 @@ class Engine:
                     return s, info
         return None
 
+    def preferred(self) -> List[str]:
+        return [s.strip().lower() for s in self.settings.get("idle_channels") or [] if s.strip()]
+
+    async def find_preferred(self, better_than: Optional[str] = None
+                             ) -> Optional[Tuple[str, Dict[str, Any]]]:
+        """The first of your preferred idle channels that is live (only ones listed before
+        `better_than`, when you're already on a preferred channel)."""
+        prefs = self.preferred()
+        if better_than in prefs:
+            prefs = prefs[:prefs.index(better_than)]
+        blocked = set(self._blocked())
+        for slug in prefs:
+            if slug in blocked:
+                continue
+            try:
+                info = await self.api.channel_info(slug)
+            except KickError:
+                continue
+            if stream_ok(info, None):
+                return slug, info
+        return None
+
     async def find_idle(self) -> Optional[Tuple[str, Dict[str, Any]]]:
-        slugs = list(self.settings.get("idle_channels") or [])
+        found = await self.find_preferred()
+        if found:
+            return found
+        slugs: List[str] = []
         try:
             slugs += await self.api.followed_live()
         except KickError:
             pass
         slugs += [(s.get("channel") or {}).get("slug") for s in await self.api.top_live(10)]
-        blocked = set(self._blocked())
+        blocked = set(self._blocked()) | set(self.preferred())
         for slug in [s for s in slugs if s and s.lower() not in blocked][:8]:
             try:
                 info = await self.api.channel_info(slug.lower())
@@ -515,6 +648,8 @@ class Engine:
                     self.event(f"No {cur_c['name']} progress on {cur['slug']} for "
                                f"{int(quiet // 60)} min yet - Kick's numbers can lag; will try "
                                f"another channel at {STALL_AFTER // 60} min", kind="stream")
+            if not reason and not cur.get("campaign_id") and not self.settings.get("idle_watch"):
+                reason = "you turned off watching when no drops are live"
             if reason:
                 self.event(f"Leaving {cur['slug']}: {reason}", "warn", kind="stream")
                 await self._stop_watch()
@@ -553,16 +688,30 @@ class Engine:
         elif searching and self.explain and not farm:
             self.explain = False
             self.event("None of your turned-on campaigns can be farmed right now", kind="stream")
+        if cur and not cur_c and self.preferred() and now - self.last_idle_check >= SEARCH_EVERY:
+            # watching for XP: move to a preferred channel (or a higher one) once it's live
+            self.last_idle_check = now
+            found = await self.find_preferred(better_than=cur["slug"])
+            if found:
+                self.event(f"{found[0]} is live - switching to your preferred channel", kind="stream")
+                await self._start_watch(found[0], found[1], None, self._idle_reason(found[0]))
+                return
         if cur:
             self.status = "farming" if cur_c else "watching"
             return
         if self.settings.get("idle_watch"):
+            self.last_idle_check = now
             found = await self.find_idle()
             if found:
-                await self._start_watch(found[0], found[1], None,
-                                        "XP + daily reward (no drop stream available)")
+                await self._start_watch(found[0], found[1], None, self._idle_reason(found[0]))
                 return
         self.status = "idle"
+
+    def _idle_reason(self, slug: str) -> str:
+        why = "your preferred channel" if slug in self.preferred() else (
+            "followed or popular channel" + (" (none of your preferred channels are live)"
+                                             if self.preferred() else ""))
+        return f"XP + daily reward, no drop stream available - {why}"
 
     async def _start_watch(self, slug: str, info: Dict[str, Any], c: Optional[Dict[str, Any]],
                            reason: str) -> None:
@@ -618,25 +767,35 @@ class Engine:
             "xp_series": [[s["ts"], s["total_xp"]] for s in self.xp if s["ts"] > now - 7 * 86400],
             "events": list(self.events)[-300:][::-1], "wins": list(self.wins)[:60],
             "blocked": {k: v for k, v in self.blocked.items() if v > now},
-            "other_device": self.other_device(now),
+            "other_device": self.other_device(now), "last_prize": self.last_prize,
             "settings": self.settings, "login": self.login_state,
             "next_refresh": self.last_refresh + REFRESH_EVERY,
         }
 
     async def inventory(self) -> Dict[str, Any]:
-        out: Dict[str, Any] = {}
-        for key, fn in (("rewards", self.api.rewards), ("collectibles", self.api.collectibles),
+        got: Dict[str, Any] = {}
+        errors: Dict[str, str] = {}
+        for key, fn in (("rewards", self.api.owned_rewards), ("collectibles", self.api.collectibles),
                         ("boxed", self.api.boxed_rewards)):
             try:
-                out[key] = await fn()
+                got[key] = await fn()
             except KickError as e:
-                out[key] = None
-                out[key + "_error"] = f"HTTP {e.status}"
-        claimed = []
-        for c in merge_campaigns(self.raw_campaigns, self.progress, now=0.0):
-            for r in c["rewards"]:
-                if r["claimed"]:
-                    claimed.append({"name": r["name"], "image": r["image"], "campaign": c["name"],
-                                    "game": c["category"]["name"], "connect_url": c["connect_url"]})
-        out["claimed_drops"] = claimed
+                got[key] = None
+                errors[key] = f"HTTP {e.status}"
+        if got["rewards"] is None:  # older endpoint, without dates
+            try:
+                v1 = await self.api.rewards()
+                got["rewards"] = (v1 or {}).get("rewards") if isinstance(v1, dict) else v1
+                errors.pop("rewards", None)
+            except KickError:
+                pass
+        out = inventory.build(got["rewards"], got["collectibles"], got["boxed"],
+                              merge_campaigns(self.raw_campaigns, self.progress, now=0.0),
+                              self.wins)
+        saved = store.read_json("game_drops.json", [])
+        keep = inventory.keep_game_drops(out, saved)
+        if len(keep) != len(saved):
+            store.write_json("game_drops.json", keep)
+        out["errors"] = errors
+        out["claim_mode"] = self.settings.get("claim_mode")
         return out

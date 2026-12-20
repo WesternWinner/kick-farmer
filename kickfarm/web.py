@@ -27,10 +27,14 @@ def make_app(engine) -> web.Application:
             if not host.startswith(("127.0.0.1", "localhost")) or (
                     origin and origin not in (f"http://{host}",)):
                 return web.json_response({"error": "forbidden"}, status=403)
-        return await handler(request)
+        resp = await handler(request)
+        if request.path.startswith("/api/"):
+            resp.headers.setdefault("Cache-Control", "no-store")
+        return resp
 
     async def index(_):
-        return web.FileResponse(STATIC / "index.html")
+        # never cached: the dashboard window would otherwise keep showing an older version
+        return web.FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
 
     async def state(_):
         if updates.stale():  # look for a new version in the background, at most every 12h

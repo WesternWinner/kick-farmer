@@ -13,12 +13,14 @@ dashboard at <http://127.0.0.1:8787/>.
   goes offline, changes category, or restarts. A stream that gives no drop progress for 20
   minutes is skipped for 2 hours. With nothing to farm, it watches a followed or popular stream so
   XP and the daily reward keep counting.
-- **Claims automatically.** Finished drops, the daily chest / prize wheel (60 min a day), and
-  any other watch-time challenges. Won rewards are opened so they land in your inventory.
+- **Never miss a reward.** Finished drops and reward chests (daily, weekly, event cases) are
+  claimed and opened right away, or, if you'd rather claim them on Kick yourself, left for you
+  and claimed just before they'd be lost (Settings → Claiming rewards).
 - **XP tracking.** Level, XP/hour (last hour and last 24h), XP today, time to the next level,
   and a 24h / 7d chart. History is kept in `data/xp_history.jsonl`.
-- **Inventory.** Prizes the farmer won, claimed drops grouped by game, Kick rewards, and a
-  searchable collectibles grid filtered by type and rarity.
+- **Inventory.** One searchable, sortable list of your Kick emotes, badges and skins, the
+  in-game drops Kick's own inventory leaves out (Rust skins and the like), and the Kick
+  collection with what you're still missing. Items the farmer claimed are marked.
 
 ## Download and install
 
@@ -110,7 +112,7 @@ you'd rather not spend time on them.
 | Drops | `web.kick.com/api/v1/drops/campaigns`, `/v1/drops/progress`, `POST /v1/drops/claim` |
 | Daily reward | `/v1/gamification/challenges`, `POST /v1/gamification/challenges/{id}/claim` |
 | XP | `/v1/gamification/user/level` |
-| Inventory | `/v1/rewards`, `/v1/rewards/boxed`, `POST /v1/rewards/mark-unboxed`, `/v1/gamification/collectibles` |
+| Inventory | `/v2/rewards` (with `obtained_at`; `/v1/rewards` as a fallback), `/v1/rewards/boxed`, `POST /v1/rewards/mark-unboxed`, `/v1/gamification/collectibles` |
 | Streams | `/v1/livestreams?category_id=…`, `kick.com/api/v2/channels/{slug}/info` |
 
 Kick's firewall blocks plain HTTP clients, so requests go through `curl_cffi` with a Chrome TLS
