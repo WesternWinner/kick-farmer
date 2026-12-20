@@ -65,6 +65,8 @@ jobs:
         continue-on-error: true
         run: |
           $env:APPDATA = Join-Path $env:RUNNER_TEMP "kf-shot"
+          # the previous step marked the files as downloaded; launching those waits at a security prompt
+          Get-ChildItem "dist/Kick Farmer" -Recurse -File | Unblock-File
           $exe = (Resolve-Path "dist/Kick Farmer/Kick Farmer.exe").Path
           Write-Host "starting tray"
           $t = Start-Process -FilePath $exe -PassThru
