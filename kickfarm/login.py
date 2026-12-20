@@ -14,7 +14,8 @@ from urllib.parse import unquote
 
 import aiohttp
 
-from .store import DATA
+from .engine import DuplicateAccount
+
 
 CANDIDATES = {
     "darwin": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -76,7 +77,7 @@ async def browser_login(engine, timeout: float = 600) -> None:
                               "Paste your session token instead."}
         return
     port = _free_port()
-    profile = Path(DATA) / "browser-profile"
+    profile = Path(engine.store.root) / "browser-profile"  # one per account
     profile.mkdir(parents=True, exist_ok=True)
     proc = await asyncio.create_subprocess_exec(
         exe, f"--user-data-dir={profile}", f"--remote-debugging-port={port}",
@@ -104,6 +105,11 @@ async def browser_login(engine, timeout: float = 600) -> None:
                 continue
             try:
                 me = await engine.set_token(tok)
+            except DuplicateAccount as e:
+                engine.login_state = {"state": "error", "error": f"{e} is already added in "
+                                      "Kick Farmer. Sign in with a different Kick account."}
+                await _close_browser(port)
+                return
             except Exception:  # noqa: BLE001 - logged-out cookie; keep waiting
                 last_bad = tok
                 continue

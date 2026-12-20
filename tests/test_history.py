@@ -55,3 +55,23 @@ class History(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RewardXPTest(unittest.TestCase):
+    def test_jumps_above_the_watch_rate_are_rewards(self):
+        s = [{"ts": 1000 + i * 300, "total_xp": 100 + i * 10} for i in range(5)]
+        s[3]["total_xp"] += 50          # a duplicate prize: +50 XP
+        for x in s[4:]:
+            x["total_xp"] += 50
+        ev = h.reward_events(s)
+        self.assertEqual([x for _, x in ev], [50])
+
+    def test_gaps_and_normal_watching_are_ignored(self):
+        s = [{"ts": 0, "total_xp": 0}, {"ts": 300, "total_xp": 12}, {"ts": 5000, "total_xp": 900}]
+        self.assertEqual(h.reward_events(s), [])
+
+    def test_build_reports_reward_share(self):
+        day = h.day_of(1797700000)
+        daily = {day: {"xp_start": 0, "xp_end": 3000, "level_start": 1, "level_end": 1, "xp_reward": 1200}}
+        row = h.build(daily, [], days=None, now=1797700000)["rows"][0]
+        self.assertEqual(row["xp_reward"], 1200)

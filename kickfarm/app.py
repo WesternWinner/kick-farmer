@@ -104,10 +104,10 @@ def run_window(port: int) -> None:
             _win_unblock()
         import webview
         api = _MacWindowApi() if mac else _WinWindowApi() if win32 else None
-        win = webview.create_window(APP_NAME, url, width=1240, height=880, min_size=(420, 500), js_api=api)
+        win = webview.create_window(APP_NAME, url, width=1330, height=800, min_size=(420, 500), js_api=api)
         if mac:
             win.events.before_show += lambda: _mac_hide_titlebar(win)
-            win.events.shown += lambda: setattr(api, "_native", win.native)
+            win.events.shown += lambda: (setattr(api, "_native", win.native), setattr(api, "_win", win))
         elif win32:
             win.events.shown += lambda: api._attach(win)
         webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
@@ -117,7 +117,17 @@ def run_window(port: int) -> None:
         webbrowser.open(url)
 
 
-class _MacWindowApi:
+class _FitMixin:
+    def grow(self, dh):
+        """Called once by the page when it opens: make the window just tall enough that the
+        left panel doesn't scroll (keeps the top edge where it is)."""
+        w = getattr(self, "_win", None)
+        dh = int(max(0, min(float(dh or 0), 400)))
+        if w is not None and dh:
+            w.resize(w.width, w.height + dh)
+
+
+class _MacWindowApi(_FitMixin):
     """Called by the page: drag the window by the top row while the mouse button is held."""
 
     def drag_start(self):
@@ -161,7 +171,7 @@ def _mac_hide_titlebar(win) -> None:
         log.exception("Couldn't hide the window's title bar")
 
 
-class _WinWindowApi:
+class _WinWindowApi(_FitMixin):
     """Windows: no title bar. The page draws its own minimise / maximise / close keys and its
     top row moves the window. The left, right and bottom edges stay Windows' own, so resizing,
     snapping, the shadow and Win+arrow keys work as in any other window."""
@@ -396,7 +406,7 @@ class TrayApp:
         from . import store
         self.store = store
         self.loop = None
-        self.engine = None
+        self.accounts = None  # accounts.Farm: one farmer per Kick account
         self.port = store.load_settings().get("port", 8787)
         self.ready = threading.Event()
         self.window = None
@@ -405,18 +415,23 @@ class TrayApp:
         self.color = None
         self.closing = False
 
+    @property
+    def engine(self):
+        """The first account: the menu's sign-in, switch-account and sign-out act on it."""
+        return self.accounts.primary if self.accounts else None
+
     # -- farmer thread
     def _farm_thread(self) -> None:
         from aiohttp import web
-        from .engine import Engine
+        from .accounts import Farm
         from .login import browser_login
         from .web import make_app
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
 
         async def main():
-            self.engine = Engine()
-            runner = web.AppRunner(make_app(self.engine), access_log=None)
+            self.accounts = Farm()
+            runner = web.AppRunner(make_app(self.accounts), access_log=None)
             await runner.setup()
             await web.TCPSite(runner, "127.0.0.1", self.port).start()
             log.info("Dashboard: %s", dashboard_url(self.port))
@@ -424,10 +439,8 @@ class TrayApp:
                 asyncio.ensure_future(browser_login(self.engine))
             self.ready.set()
             try:
-                await self.engine.run()
+                await self.accounts.run()
             finally:
-                await self.engine._stop_watch()
-                await self.engine.api.close()
                 await runner.cleanup()
 
         self.task = self.loop.create_task(main())
@@ -458,11 +471,13 @@ class TrayApp:
         self.window = subprocess.Popen(self_command("window"))
 
     def toggle_pause(self, *_a) -> None:
-        def go():
-            e = self.engine
-            e.paused = not e.paused
-            e.event("Paused" if e.paused else "Resumed", kind="app")
-            e.poke()
+        def go():  # pauses or resumes every account together
+            paused = not self.engine.paused
+            for e in self.accounts.all():
+                if e.paused != paused:
+                    e.paused = paused
+                    e.event("Paused" if paused else "Resumed", kind="app")
+                    e.poke()
         self.call(go)
 
     def switch(self, *_a) -> None:
@@ -537,6 +552,13 @@ class TrayApp:
 
     # -- status
     def summary(self) -> tuple:
+        color, text = self._summary_one()
+        more = len([e for e in self.accounts.all()[1:] if e.api.token]) if self.accounts else 0
+        if more:
+            text += f" (+{more} more account{'s' if more > 1 else ''})"
+        return color, text
+
+    def _summary_one(self) -> tuple:
         e = self.engine
         if e is None:
             return "grey", "Starting…"
@@ -601,8 +623,8 @@ class TrayApp:
                 if sig != last:
                     last = sig
                     self.on_ui(self._refresh_ui)
-                e = self.engine
-                self.awake.set(bool(e and not e.paused and e.api.token))
+                es = self.accounts.all() if self.accounts else []
+                self.awake.set(any(not e.paused and e.api.token for e in es))
             except Exception:
                 log.exception("status update failed")
             time.sleep(5)

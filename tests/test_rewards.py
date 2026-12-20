@@ -212,3 +212,28 @@ class Inventory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrizeTest(unittest.TestCase):
+    def test_xp_prize(self):
+        from kickfarm.engine import prize_of
+        ch = {"claimed_at": "2026-12-14T10:05:38Z", "winner": {
+            "id": "00000000-0000-0000-0000-000000000000", "watch_time": {"watch_time_minutes": 600}}}
+        p = prize_of(ch, [], [])
+        self.assertEqual((p["kind"], p["xp"]), ("xp", 1200))
+
+    def test_duplicate_item(self):
+        from kickfarm.engine import prize_of
+        ch = {"claimed_at": "2026-12-20T01:21:47Z", "consolation": {"watch_time_minutes": 25},
+              "winner": {"id": "r1", "rarity": "common", "thumbnail_url": "x"}}
+        owned = [{"reward_id": "r1", "display_label": "oop", "obtained_at": "2026-10-14T00:59:57Z"}]
+        p = prize_of(ch, owned, [])
+        self.assertEqual((p["name"], p["dupe"], p["xp"]), ("oop", True, 50))
+
+    def test_new_item(self):
+        from kickfarm.engine import prize_of
+        ch = {"claimed_at": "2026-12-18T03:26:50Z", "winner": {"id": "r2", "rarity": "legendary"}}
+        owned = [{"reward_id": "r2", "display_label": "GoldenK", "obtained_at": "2026-12-18T03:26:52Z"}]
+        p = prize_of(ch, owned, [])
+        self.assertEqual((p["name"], p["dupe"]), ("GoldenK", False))
+        self.assertNotIn("xp", p)

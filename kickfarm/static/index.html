@@ -77,9 +77,16 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;
 .user{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
 .user img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 2px var(--panel),0 1px 3px var(--shade)}
 
-main{max-width:1240px;margin:0 auto;padding:20px 22px 64px}
-.grid{display:grid;grid-template-columns:1.15fr 1.25fr 1fr;gap:16px}
-@media (max-width:980px){.grid{grid-template-columns:1fr}}
+main{max-width:1320px;margin:0 auto;padding:20px 22px 64px}
+/* one console on the left (status, stream, level, chests), the tab on the right */
+.layout{display:grid;grid-template-columns:372px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:980px){.layout{grid-template-columns:1fr}}
+.console{padding:14px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.console .part{border-top:1px dashed var(--line2);padding-top:14px}
+/* the status readout: a lit display window, the focal point */
+.display{display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 12px;border-radius:10px;background:var(--well);
+  box-shadow:inset 0 1px 3px var(--shade);border:1px solid var(--line);font-family:var(--mono);font-size:12px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase}
 
 /* panels: the raised bezel */
 .card{background:linear-gradient(180deg,var(--panel),var(--body));border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 18px;min-width:0;
@@ -104,7 +111,7 @@ main{max-width:1240px;margin:0 auto;padding:20px 22px 64px}
 
 /* now watching: the screen */
 .now{display:flex;gap:14px}
-.now img.thumb{width:156px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#111;flex:none;
+.now img.thumb{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#111;flex:none;
   border:3px solid var(--key-dark);box-shadow:0 0 0 1px var(--line2),0 2px 4px var(--shade)}
 @media (max-width:520px){.now{flex-direction:column}.now img.thumb{width:100%}}
 
@@ -133,7 +140,7 @@ main{max-width:1240px;margin:0 auto;padding:20px 22px 64px}
   box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade)}
 [hidden]{display:none !important}
 .tabs .newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--needle);margin-left:6px;vertical-align:middle;box-shadow:0 0 5px var(--needle)}
-.tabs .count{font-family:var(--mono);font-size:10px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:5px;border:1px solid var(--line)}
+.tabs .countx{font-family:var(--mono);font-size:10px;background:var(--panel2);padding:1px 6px;border-radius:99px;margin-left:5px;border:1px solid var(--line)}
 
 /* campaigns */
 .camp{display:grid;grid-template-columns:30px 56px 1fr auto;gap:14px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);
@@ -253,8 +260,7 @@ code{font-family:var(--mono);font-size:12px;background:var(--well);padding:1px 5
 .led.farming{animation:breathe 2.4s ease-in-out infinite}
 @keyframes breathe{50%{filter:brightness(.82)}}
 @media (prefers-reduced-motion:reduce){.led.farming{animation:none}}
-.card h3 .led{margin-right:4px}
-.card h3.status{color:var(--text)}
+
 
 /* split-flap counter (departure board): dark tiles, a hinge line, light mono digits */
 .flap{display:inline-flex;gap:2px;vertical-align:middle}
@@ -300,7 +306,9 @@ button .ico{width:12px;height:12px}
 .grip{width:16px;height:14px;border-radius:3px;background:repeating-linear-gradient(180deg,var(--line2) 0 1px,transparent 1px 3px);opacity:.9}
 
 /* top strip: tabs left, controls right */
-header .tabs{margin:0}
+/* tab keys sit on top of the console, same width */
+.side .tabs{margin:0 0 12px;width:auto;display:flex}
+.side .tabs button{flex:1;padding:7px 6px;text-align:center}
 .themesw{display:inline-flex;padding:3px;gap:2px;border-radius:9px;background:var(--well);border:1px solid var(--line);box-shadow:inset 0 1px 2px var(--shade2)}
 .themesw button{border:1px solid transparent;background:transparent;box-shadow:none;color:var(--muted);padding:4px 8px;border-radius:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em}
 .themesw button.on{color:var(--text);background:linear-gradient(180deg,var(--key),var(--panel));border-color:var(--line2);box-shadow:inset 0 1px 0 var(--edge),0 1px 2px var(--shade)}
@@ -313,16 +321,19 @@ button.iconkey .ico{width:14px;height:14px}
 
 /* the stream screen: ping readout shows on hover */
 .screen{position:relative;flex:none;border-radius:8px}
-.screen .ovl{position:absolute;inset:3px;border-radius:5px;background:rgba(12,12,11,.74);color:#ecebe6;display:flex;flex-direction:column;
+.screen .ovl{position:absolute;inset:3px;font-size:9px !important;border-radius:5px;background:rgba(12,12,11,.74);color:#ecebe6;display:flex;flex-direction:column;
   justify-content:center;gap:4px;padding:0 12px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:0;transition:opacity .15s}
 .screen .ovl b{font-size:13px;letter-spacing:0;margin-left:6px}
 .screen .ovl div{display:flex;justify-content:space-between}
 .screen:hover .ovl{opacity:1}
-.onstream{display:flex;align-items:center;gap:12px;margin-top:12px}
-.onstream .stat{flex:none}
+.now .big{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.levelhd{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px}
+.levelhd img{width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 2px var(--panel),0 1px 3px var(--shade)}
+.levelrow .flap{font-size:22px}
+.levelrow .streak{margin-left:auto}
 
 /* reward chests: a matched cluster of gauges */
-.cluster{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:8px}
+.cluster{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:7px}
 .cluster .gauge{width:auto;padding:7px 6px 8px;display:flex;flex-direction:column;gap:6px}
 .gauge .nm{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center;font-weight:700;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -332,6 +343,17 @@ button.iconkey .ico{width:14px;height:14px}
 .gauge .st .s{display:flex;align-items:center;justify-content:center;gap:5px;color:var(--text);font-weight:700;white-space:nowrap}
 .gauge .st .s a{color:var(--text)}
 .gauge .st b{color:var(--text);font-weight:600}
+/* the prize each chest gave: an inset slot, a name, rarity or XP printed underneath */
+.gauge .pz{border-top:1px dashed var(--line2);padding-top:6px;display:grid;justify-items:center;gap:3px;text-align:center;min-width:0}
+.gauge .pz .lbl{font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.gauge .pz .slot{width:34px;height:34px;border-radius:8px;background:var(--well);box-shadow:inset 0 1px 2px var(--shade);display:grid;place-items:center;overflow:hidden}
+.gauge .pz .slot img{width:28px;height:28px;object-fit:contain}
+.gauge .pz .slot.xp{font-family:var(--mono);font-size:10px;font-weight:800;color:var(--info);letter-spacing:.02em}
+.gauge .pz .slot[class*="r-"]{box-shadow:inset 0 0 0 1px rgba(var(--rc),.45),inset 0 1px 2px var(--shade)}
+.slot.r-common{--rc:var(--common-rgb)}.slot.r-uncommon{--rc:var(--uncommon-rgb)}.slot.r-rare{--rc:var(--rare-rgb)}
+.slot.r-epic{--rc:var(--epic-rgb)}.slot.r-legendary{--rc:var(--legendary-rgb)}.slot.r-mythic{--rc:var(--mythic-rgb)}
+.gauge .pz .nmz{font-size:11.5px;font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gauge .pz .sub{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 
 /* logs: filters left, views right */
 .logbar .seg{margin-left:auto;display:inline-flex;gap:6px}
@@ -339,11 +361,14 @@ button.iconkey .ico{width:14px;height:14px}
 .trend + .trend{margin-top:14px}
 .trend .hd{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
 .trend .hd b{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.trend .hd span{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.trend .hd .avg{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
 .trend svg{display:block;width:100%;overflow:visible}
 .trend svg text{font-family:var(--mono);font-size:10px;fill:var(--muted)}
 .trend .bar-r{fill:var(--accent)}
+.trend .bar-r.rw{fill:var(--info)}
 .trend .bar-r.today{opacity:.45}
+.trend .key{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-left:12px}
+.trend .key i{width:9px;height:9px;border-radius:2px;background:var(--accent)}.trend .key i.rw{background:var(--info)}
 .trend .hit{fill:transparent;cursor:default}
 .footnote{margin:22px 2px 0;color:var(--faint)}
 
@@ -361,6 +386,80 @@ button.iconkey .ico{width:14px;height:14px}
 ::-webkit-scrollbar-thumb{border-radius:99px;border:2px solid transparent;background-clip:padding-box;background-color:transparent}
 .scrolling ::-webkit-scrollbar-thumb,.scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--muted) 45%,transparent)}
 ::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--muted) 65%,transparent)}
+
+/* ---- slim top strip, pinned console ---- */
+header{padding:6px 16px;gap:8px;min-height:44px}
+.macchrome header,.winchrome header{padding-top:6px;padding-bottom:6px}
+main{padding-top:16px}
+.side{position:sticky;top:60px;max-height:calc(100vh - 76px);overflow-y:auto;overflow-x:hidden;border-radius:var(--r)}
+@media (max-width:980px){.side{position:static;max-height:none;overflow:visible}}
+.side .console{margin:0}
+.keys.ctl{display:flex;gap:6px;margin-top:8px}
+.nowempty{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nowempty .keys.ctl{margin-top:0}
+/* tags are printed labels, not keys: flat, no highlight */
+.tag{background:transparent !important;box-shadow:none !important;border:1px solid var(--line2) !important;cursor:default}
+a.tag{cursor:pointer}
+/* chest prizes line up across the dials */
+.cluster .gauge .pz{margin-top:auto}
+.screen .ovl{padding:0 9px;letter-spacing:.04em}
+.screen .ovl div{white-space:nowrap;align-items:baseline;gap:6px}
+.screen .ovl b{font-size:12px;margin-left:0}
+/* collection breakdown: all seven boxes on one row at full width */
+.completion{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+.completion .stat{padding:8px 9px;min-width:0}
+.completion .stat span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
+.screen img.thumb{display:block}
+.now .screen{align-self:flex-start}
+
+/* ---- account folders: staggered paper tabs on the top strip ---- */
+.folders{display:flex;align-items:flex-end;align-self:stretch;margin:-6px 0 -7px;padding-top:8px;min-width:0;overflow:hidden}
+.folder{position:relative;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 18px 0 14px;margin-right:-8px;
+  background:transparent;border:0;box-shadow:none;border-radius:0;color:var(--muted);font-size:12.5px;font-weight:600;max-width:190px;flex:none}
+.folder:before{content:"";position:absolute;inset:0;z-index:-1;border:1px solid var(--line2);border-bottom:0;border-radius:9px 9px 0 0;
+  background:linear-gradient(180deg,var(--panel2),color-mix(in srgb,var(--panel2) 80%,var(--shade)));
+  transform:perspective(34px) rotateX(3.2deg);transform-origin:bottom;box-shadow:inset 0 1px 0 var(--edge)}
+.folder{isolation:isolate}
+.folder:hover{color:var(--text)}
+.folder.on{color:var(--text)}
+.folder.on:before{background:var(--bg);border-color:var(--line2);box-shadow:inset 0 1px 0 var(--edge),0 -2px 6px var(--shade2)}
+.folder.on:after{content:"";position:absolute;left:1px;right:1px;bottom:-1px;height:2px;background:var(--bg)}
+.folder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder img{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line2)}
+.folder .led{flex:none;width:7px;height:7px}
+header{z-index:25}
+#loginOverlay{top:45px}
+/* folder look, tuned: the strip is a shade darker, back folders sit lower and darker, the open one is the page */
+.folder:not(.on){height:27px}
+.folder:not(.on):before{background:linear-gradient(180deg,color-mix(in srgb,var(--panel2) 82%,var(--line2)),color-mix(in srgb,var(--panel2) 70%,var(--shade)));
+  box-shadow:inset 0 1px 0 var(--edge),inset 0 -5px 6px -5px var(--shade)}
+.folder.on{height:33px}
+.folder.on:before{box-shadow:inset 0 1px 0 var(--edge),2px -1px 4px var(--shade2),-2px -1px 4px var(--shade2)}
+/* clicking a folder doesn't press it like a key */
+.folder:active,.folder.on:active{transform:none;box-shadow:none}
+.folder:focus,.folder:focus-visible{outline:none}
+/* add account: a faint + stamped into the strip, not a key */
+button.addacct{background:none;border:0;box-shadow:none;padding:2px 6px;margin-right:2px;font-size:19px;font-weight:300;line-height:1;
+  color:color-mix(in srgb,var(--faint) 70%,transparent);text-shadow:0 1px 0 var(--edge),0 -1px 0 var(--shade2)}
+button.addacct:hover{color:var(--muted)}
+button.addacct:active{transform:none;box-shadow:none}
+.acctbtns{display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* room for the last folder's flared edge */
+.folders{padding-right:14px;padding-left:4px}
+/* wide window: the page itself never scrolls. The left panel is fixed in place and only the
+   right column scrolls (the panel scrolls on its own only if the window is too short for it). */
+@media (min-width:981px){
+  html,body{height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  header{position:relative;flex:none}
+  main{flex:1;min-height:0;width:100%;box-sizing:border-box;padding-top:0;padding-bottom:0}
+  .layout{height:100%}
+  .side{position:static;top:auto;max-height:none;height:100%;box-sizing:border-box;overflow-y:auto;padding:16px 0;border-radius:0}
+  /* the panel keeps a fixed width; its scroll bar (short windows only) uses the gap beside it */
+  .side{width:calc(100% + 10px);margin-right:-10px}
+  .side > .tabs,.side > .console{width:372px;box-sizing:border-box}
+  .content{height:100%;box-sizing:border-box;overflow-y:auto;padding:16px 6px 48px 0;margin-right:-6px}
+}
 </style>
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
 if (/[?&]chrome=mac/.test(location.search)) document.documentElement.classList.add("macchrome");
@@ -368,27 +467,31 @@ if (/[?&]chrome=win/.test(location.search)) document.documentElement.classList.a
 </head>
 <body>
 <header>
-  <nav class="tabs" id="tabs">
-    <button data-tab="campaigns" class="on">Drops <span class="count" id="cCount"></span></button>
-    <button data-tab="inventory">Inventory<span class="newdot" id="boxDot" hidden title="Prizes waiting to be opened on Kick"></span></button>
-    <button data-tab="activity">Logs</button>
-    <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
-  </nav>
+  <nav class="folders" id="folders" aria-label="Kick accounts"></nav>
   <div class="spacer"></div>
+  <button class="addacct" id="addAcct" title="Add another Kick account">+</button>
   <button class="iconkey" id="themeBtn" title="Switch light / dark"></button>
-  <button id="refreshBtn" title="Refresh progress, campaigns and inventory now">Refresh</button>
+  <button class="iconkey" id="refreshBtn" title="Refresh progress, campaigns and inventory now"></button>
   <span class="winkeys" id="winKeys" hidden><button class="iconkey" data-win="minimize" title="Minimise"></button><button class="iconkey" data-win="toggle_maximize" title="Maximise"></button><button class="iconkey close" data-win="close" title="Close (farming keeps running)"></button></span>
 </header>
 
 <main>
-  <div class="grid">
-    <section class="card" id="nowCard"><h3 class="status"><span id="status" style="display:flex;align-items:center;gap:8px"><span class="led starting"></span><span>Starting…</span></span><span class="right keys"><button class="iconkey" id="switchBtn" title="Switch stream (skips this one for 30 minutes)"></button><button class="iconkey" id="pauseBtn"></button></span></h3><div id="now"></div></section>
-    <section class="card"><h3>Rewards</h3><div id="daily"></div></section>
-    <section class="card"><h3 id="xpHead" class="user"></h3><div id="xp"></div></section>
+  <div class="layout">
+  <div class="side">
+  <nav class="tabs" id="tabs">
+    <button data-tab="campaigns" class="on">Drops</button>
+    <button data-tab="inventory">Inventory<span class="newdot" id="boxDot" hidden title="Prizes waiting to be opened on Kick"></span></button>
+    <button data-tab="activity">Logs</button>
+    <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
+  </nav>
+  <aside class="card console">
+    <div class="display" id="status"><span class="led starting"></span><span>Starting…</span></div>
+    <div id="now"></div>
+    <div class="part" id="xp"></div>
+    <div class="part" id="daily"></div>
+  </aside>
   </div>
-
-  <div style="height:22px"></div>
-
+  <div class="content">
   <section id="tab-campaigns">
     <div id="campaigns"></div>
     <p class="small footnote">Kick splits drop time across streams you watch at once, so the farmer watches <b>one</b> stream and works down this list in order. Drag to reorder (or use the arrows); the switch excludes a campaign. Higher campaigns take over as soon as one of their streams goes live.</p>
@@ -397,6 +500,8 @@ if (/[?&]chrome=win/.test(location.search)) document.documentElement.classList.a
   <section id="tab-activity" hidden><div class="logbar" id="logbar"></div><div class="log" id="log"></div>
     <div class="card histwrap" id="history" hidden><p class="muted">Loading…</p></div><div id="trends" hidden></div></section>
   <section id="tab-settings" hidden><div id="settings"></div></section>
+  </div>
+  </div>
 </main>
 
 <div class="overlay" id="loginOverlay">
@@ -405,6 +510,7 @@ if (/[?&]chrome=win/.test(location.search)) document.documentElement.classList.a
     <p class="muted">The farmer needs your Kick session. Your password never goes through this tool.</p>
     <button class="primary" id="browserLogin" style="width:100%;padding:10px">Open a browser window to sign in</button>
     <p class="small muted" id="loginMsg" style="min-height:1.4em"></p>
+    <button class="ghost" id="cancelAdd" hidden style="width:100%;margin-bottom:8px">Remove this account tab</button>
     <details>
       <summary>Or paste your session token</summary>
       <ol>
@@ -424,6 +530,14 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const CDN = "https://ext.cdn.kick.com/";
 const img = u => !u ? "" : /^https?:/.test(u) ? u : CDN + String(u).replace(/^\//, "");
 let S = null, INV = null, tab = "campaigns", dragId = null;
+// Which Kick account this window shows (a folder tab); every /api call carries it.
+let ACCT = localStorage.getItem("acct") || "main";
+const _fetch = window.fetch.bind(window);
+window.fetch = (u, o) => {
+  if (typeof u === "string" && u.startsWith("/api/") && !u.startsWith("/api/accounts"))
+    u += (u.includes("?") ? "&" : "?") + "acct=" + encodeURIComponent(ACCT);
+  return _fetch(u, o);
+};
 
 function dur(sec) {
   if (sec == null || !isFinite(sec)) return "—";
@@ -446,6 +560,8 @@ const ICON = {
   wmax: '<svg class="ico" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>',
   wrestore: '<svg class="ico" viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1"/><path d="M4 4V2.8c0-.4.4-.8.8-.8H9.2c.4 0 .8.4.8.8V7.2c0 .4-.4.8-.8.8H8"/></svg>',
   wclose: '<svg class="ico" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>',
+  refresh: '<svg class="ico" viewBox="0 0 12 12"><path d="M9.6 7.7A4 4 0 1 1 8.8 3.2M9 1.1v2.3H6.7"/></svg>',
+  plus: '<svg class="ico" viewBox="0 0 12 12" style="stroke-width:1.8"><path d="M6 2.5v7M2.5 6h7"/></svg>',
   moon: '<svg class="ico" viewBox="0 0 12 12"><path d="M10 7.6A4.4 4.4 0 0 1 4.4 2 4.4 4.4 0 1 0 10 7.6z"/></svg>',
 };
 const flap = (v, min = 0) => `<span class="flap">${String(v).padStart(min, "0").split("").map(ch => `<b>${esc(ch)}</b>`).join("")}</span>`;
@@ -458,11 +574,26 @@ async function post(url, body) {
   return r.json().catch(() => ({}));
 }
 
+// Once, when the window opens: grow it just enough that the left panel doesn't scroll.
+let fitted = false;
+function fitWindow() {
+  const wapi = window.pywebview?.api;
+  if (fitted || !wapi?.grow || !S.user) return;
+  fitted = true;
+  setTimeout(() => {
+    const side = $(".side"); if (!side || !matchMedia("(min-width:981px)").matches) return;
+    const need = side.scrollHeight - side.clientHeight, room = screen.availHeight - window.outerHeight;
+    if (need > 0 && room > 0) wapi.grow(Math.min(need + 6, room));
+  }, 1200);
+}
+
 async function load() {
   try {
     S = await (await fetch("/api/state")).json();
+    if (S.account && S.account !== ACCT) { ACCT = S.account; localStorage.setItem("acct", ACCT); }
     render();
     if (tab === "activity" && logView !== "log") loadHistory(false);
+    fitWindow();
   } catch (e) { $("#status").firstElementChild.className = "led bad"; $("#status").lastElementChild.textContent = "Dashboard offline"; }
 }
 
@@ -476,20 +607,50 @@ function put(el, html) {
 
 function render() {
   const st = $("#status"); st.firstElementChild.className = "led " + S.status; st.lastElementChild.textContent = STATUS[S.status] || S.status;
-  put($("#xpHead"), S.user ? `${S.user.avatar ? `<img src="${esc(S.user.avatar)}" alt="">` : ""}<span style="text-transform:none;letter-spacing:.02em;color:var(--text)">${esc(S.user.username)}</span>` : "Viewer level");
-  put($("#pauseBtn"), S.paused ? ICON.play : ICON.pause); $("#pauseBtn").title = S.paused ? "Resume farming" : "Pause farming";
-  put($("#switchBtn"), ICON.shuffle); $("#switchBtn").disabled = !S.target;
+  renderFolders();
   $("#loginOverlay").classList.toggle("show", S.status === "login_required");
+  $("#cancelAdd").hidden = S.account === "main" || !!S.user;
   const L = S.login || {};
   $("#loginMsg").textContent = L.state === "waiting" ? `A ${L.browser || "browser"} window opened — sign in there; this closes by itself.` : L.state === "error" ? L.error : "";
   renderNow(); renderDaily(); renderXP();
-  const farmable = S.campaigns.filter(c => c.farmable).length;
-  $("#cCount").textContent = `${farmable}/${S.campaigns.length}`;
   const v = S.version || {};
   $("#updDot").hidden = !(v.available && !v.skipped);
   if (tab === "campaigns" && !dragId) renderCampaigns();
   if (tab === "activity") renderLogs();
   if (tab === "settings" && !document.activeElement?.closest?.("#settings")) renderSettings();
+}
+
+// Account folder tabs: staggered paper folders along the top strip; the open one is in front.
+const STATUS_SHORT = {farming: "farming drops", watching: "watching for XP", idle: "idle", paused: "paused",
+  login_required: "needs sign-in", starting: "starting"};
+function renderFolders() {
+  const list = S.accounts || [];
+  if (list.length < 2) { put($("#folders"), ""); return; }  // one account: plain top strip, no tabs
+  put($("#folders"), list.map((a, i) => {
+    const on = a.id === S.account;
+    return `<button class="folder${on ? " on" : ""}" data-acct="${esc(a.id)}" style="z-index:${on ? 30 : 20 - i}"
+      title="${esc((a.username || "New account") + " · " + (STATUS_SHORT[a.status] || a.status))}">${led(a.status)}
+      ${a.avatar ? `<img src="${esc(a.avatar)}" alt="">` : ""}<span>${esc(a.username || "New account")}</span></button>`;
+  }).join(""));
+}
+function useAccount(id) {
+  if (!id) return;
+  ACCT = id; localStorage.setItem("acct", id);
+  INV = null; HIST = null; histKey = "";
+  ["#now", "#xp", "#daily", "#campaigns", "#inventory", "#settings", "#log", "#history", "#trends", "#folders"].forEach(k => { const el = $(k); if (el) el._html = null; });
+  load().then(() => { if (tab === "inventory") loadInv(false); });
+}
+$("#folders").onclick = e => {
+  const b = e.target.closest("button[data-acct]");
+  if (b && b.dataset.acct !== ACCT) useAccount(b.dataset.acct);
+};
+$("#addAcct").onclick = async () => {
+  const r = await (await _fetch("/api/accounts/add", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})).json().catch(() => ({}));
+  if (r.id) useAccount(r.id);
+};
+async function removeAccount() {
+  await _fetch("/api/accounts/remove", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id: ACCT})});
+  useAccount("main");
 }
 
 function otherDevice() {
@@ -499,29 +660,31 @@ function otherDevice() {
     so run Kick Farmer on just one computer per account.</div>` : "";
 }
 
+// Shuffle and pause keys under the stream tag (clicks handled on #now).
+function ctlKeys() {
+  return `<span class="keys ctl"><button class="iconkey" data-act="switch" title="Switch stream (skips this one for 30 minutes)" ${S.target ? "" : "disabled"}>${ICON.shuffle}</button><button class="iconkey" data-act="${S.paused ? "resume" : "pause"}" title="${S.paused ? "Resume farming" : "Pause farming"}">${S.paused ? ICON.play : ICON.pause}</button></span>`;
+}
 function renderNow() {
   const t = S.target, w = S.watch;
   if (!t) {
     const msg = S.status === "paused" ? "Paused." : S.status === "login_required" ? "Waiting for sign-in." :
       "No stream right now. The farmer checks again every minute.";
-    put($("#now"), `${otherDevice()}<p class="muted">${msg}</p>`); return;
+    put($("#now"), `${otherDevice()}<div class="nowempty"><p class="muted small">${msg}</p>${ctlKeys()}</div>`); return;
   }
   const next = w && w.last_event ? Math.max(0, S.interval - (S.now - w.last_event)) : null;
   put($("#now"), `${otherDevice()}
     <div class="now">
       <div class="screen"><img class="thumb" src="${esc(t.thumb || "")}" alt="" onerror="this.style.visibility='hidden'">
-        <div class="ovl"><div>Pings sent<b>${w ? w.events_sent : 0}</b></div><div>Next ping<b>${next == null ? "—" : dur(next)}</b></div></div></div>
+        <div class="ovl"><div>This stream<b>${dur(S.now - t.since)}</b></div><div>Pings sent<b>${w ? w.events_sent : 0}</b></div><div>Next ping<b>${next == null ? "—" : dur(next)}</b></div></div></div>
       <div style="min-width:0">
         <div class="big"><a href="https://kick.com/${esc(t.slug)}" target="_blank" rel="noopener">${esc(t.slug)}</a></div>
-        <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title || "")}</div>
-        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-          ${t.campaign ? `<span class="tag ok">${esc(t.campaign)}</span>` : `<span class="tag">XP + daily only</span>`}
+        <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
+          ${t.campaign ? `<span class="tag ok" title="${esc(t.reason || "")}">${esc(t.campaign)}</span>` : `<span class="tag" title="${esc(t.reason || "")}">XP + daily only</span>`}
           ${w && w.connected ? "" : `<span class="tag warn">Connecting</span>`}
         </div>
+        ${ctlKeys()}
       </div>
-    </div>
-    <div class="onstream"><div class="stat"><b>${dur(S.now - t.since)}</b><span>on this stream</span></div>
-      <span class="small muted">${esc(t.reason)}</span></div>`);
+    </div>`);
 }
 
 const short = sec => { if (sec == null || !isFinite(sec)) return "—"; sec = Math.max(0, sec);
@@ -542,24 +705,27 @@ function chestTile(o) {
   const ends = o.active_period?.ends_at;
   return `<div class="gauge" title="${esc(o.name)}: ${c.progress || 0} of ${need} minutes watched"><div class="nm">${esc(chestName(o.name))}</div>
     ${dial(p, reading)}
-    <div class="st"><span class="s">${state}</span><span title="Resets in ${dur(reset)}">Resets <b>${short(reset)}</b></span>${ends ? `<span>Ends <b>${esc(new Date(ends).toLocaleDateString([], {month: "short", day: "numeric"}))}</b></span>` : ""}</div></div>`;
+    <div class="st"><span class="s">${state}</span><span title="Resets in ${dur(reset)}">Resets <b>${short(reset)}</b></span>${ends ? `<span>Ends <b>${esc(new Date(ends).toLocaleDateString([], {month: "short", day: "numeric"}))}</b></span>` : ""}</div>
+    ${prizeSlot((S.prizes || {})[o.name || o.id], claimed)}</div>`;
+}
+// What a chest gave: an item (or a duplicate of one you had, paid in XP) or an XP prize.
+function prizeSlot(p, current) {
+  if (!p) return "";
+  const lbl = `<span class="lbl">${current ? "Prize" : "Last prize"}</span>`;
+  if (p.kind === "xp") return `<div class="pz" title="${p.xp ? n(p.xp) + " XP" : "XP"} prize">${lbl}<span class="slot xp">XP</span>
+    <span class="nmz">${p.xp ? "+" + n(p.xp) + " XP" : "XP"}</span><span class="sub">XP prize</span></div>`;
+  const r = p.rarity && RAR.includes(p.rarity) ? p.rarity : "";
+  const sub = p.dupe ? `Dupe${p.xp ? " · +" + n(p.xp) + " XP" : ""}` : r;
+  return `<div class="pz" title="${esc(p.name)}${r ? " · " + r : ""}${p.dupe ? " · you already had it" + (p.xp ? `, so it paid ${n(p.xp)} XP` : "") : ""}">${lbl}
+    <span class="slot ${r ? "r-" + r : ""}">${p.image ? `<img src="${esc(img(p.image))}" alt="">` : ""}</span>
+    <span class="nmz">${esc(p.name)}</span><span class="sub" style="${!p.dupe && r ? `color:var(--${r})` : ""}">${esc(sub)}</span></div>`;
 }
 function renderDaily() {
   const d = S.daily;
-  const sn = S.streak && typeof S.streak === "object" ? (S.streak.current_streak ?? S.streak.streak ?? S.streak.count ?? S.streak.days) : null;
   const list = (S.challenges || []).length ? [...S.challenges] : d ? [d] : [];
-  if (!list.length) { put($("#daily"), `<p class="muted">No reward chests reported yet.</p>`); return; }
+  if (!list.length) { put($("#daily"), `<p class="muted small">No reward chests reported yet.</p>`); return; }
   if (d) list.sort((a, b) => (b.id === d.id) - (a.id === d.id));
-  const prize = S.last_prize, claimedToday = d && (d.status || "").toLowerCase() === "claimed";
-  put($("#daily"), `
-    <div class="cluster" style="--n:${Math.min(list.length, 3)}">${list.map(chestTile).join("")}</div>
-    <dl class="spec" style="margin:14px 0 0">
-      ${sn != null ? `<dt>Daily streak</dt><dd><span class="flapbox" title="${sn}-day streak">${flap(sn)}<span class="lbl">days</span></span></dd>` : ""}
-      ${prize ? `<dt>${claimedToday ? "Today's prize" : "Last prize"}</dt><dd><span class="prize"><span style="min-width:0;text-align:right">
-        <span style="display:block;overflow:hidden;text-overflow:ellipsis">${esc(prize.name)}</span>
-        ${prize.rarity ? `<span class="rar-txt" style="color:var(--${esc(prize.rarity)})">${esc(prize.rarity)}</span>` : ""}</span>
-        ${prize.image ? `<span class="slot"><img src="${esc(img(prize.image))}" alt=""></span>` : ""}</span></dd>` : ""}
-    </dl>`);
+  put($("#daily"), `<div class="cluster" style="--n:${Math.min(list.length, 3)}">${list.map(chestTile).join("")}</div>`);
 }
 
 // A dial: neutral face and ticks, one orange needle, flat mono reading.
@@ -590,13 +756,17 @@ const backup = () => S.settings.claim_mode === "backup";
 
 function renderXP() {
   const x = S.xp || {};
-  if (x.level == null) { put($("#xp"), `<p class="muted">Waiting for the first level reading…</p>`); return; }
+  const sn = S.streak && typeof S.streak === "object" ? (S.streak.current_streak ?? S.streak.streak ?? S.streak.count ?? S.streak.days) : null;
+  const who = S.user ? `<div class="levelhd">${S.user.avatar ? `<img src="${esc(S.user.avatar)}" alt="">` : ""}<b>${esc(S.user.username)}</b>
+    ${x.total_xp != null ? `<span class="muted small mono" style="margin-left:auto">${n(x.total_xp)} XP</span>` : ""}</div>` : "";
+  if (x.level == null) { put($("#xp"), `${who}<p class="muted small">Waiting for the first level reading…</p>`); return; }
   const inLevel = (x.progress_xp || 0) + (x.xp_to_next || 0), p = inLevel ? x.progress_xp / inLevel * 100 : 0;
-  put($("#xp"), `
-    <div class="levelrow"><span class="flapbox">${flap(x.level)}<span class="lbl">viewer<br>level</span></span><span class="muted small mono" style="margin-left:auto">${n(x.total_xp)} XP</span></div>
+  put($("#xp"), `${who}
+    <div class="levelrow"><span class="flapbox">${flap(x.level)}<span class="lbl">viewer<br>level</span></span>
+      ${sn != null ? `<span class="flapbox streak" title="${sn}-day daily reward streak">${flap(sn)}<span class="lbl">day<br>streak</span></span>` : ""}</div>
     <div class="bar" style="margin:12px 0 6px"><i style="width:${p}%"></i></div>
     <div class="row small muted mono"><span>${n(x.progress_xp)} / ${n(inLevel)}</span><span style="margin-left:auto">${n(x.xp_to_next)} XP to go</span></div>
-    <dl class="spec" style="margin:14px 0 0"><dt>Level ${x.level + 1} in</dt><dd class="mono">${x.eta_next_s ? "about " + dur(x.eta_next_s) : "—"}</dd></dl>`);
+    <dl class="spec" style="margin:10px 0 0"><dt>Level ${x.level + 1} in</dt><dd class="mono">${x.eta_next_s ? "about " + dur(x.eta_next_s) : "—"}</dd></dl>`);
 }
 
 function renderCampaigns() {
@@ -607,7 +777,7 @@ function renderCampaigns() {
     const total = Math.max(...c.rewards.map(r => r.required), 1), p = Math.min(100, c.units / total * 100);
     const tags = [];
     if (c.active_target) tags.push(`<span class="tag ok">Farming now</span>`);
-    else if (c.disabled) tags.push(`<span class="tag">turned off</span>`);
+    else if (c.disabled) {}
     else if (c.farmable && active >= 0 && i > active) tags.push(`<span class="tag" title="The farmer works down the list: it farms the highest campaign that has a live stream.">waiting for #${active + 1}</span>`);
     else if (c.farmable && c.no_stream_at && S.now - c.no_stream_at < 1200) tags.push(`<span class="tag warn" title="The farmer looked for a live stream that earns this campaign and found none. It checks again every 5 minutes.">no live stream found · checked ${dur(S.now - c.no_stream_at)} ago</span>`);
     if (c.stalls >= 2) tags.push(`<span class="tag warn" title="Kick gave no progress on the last ${c.stalls} channels the farmer tried. It keeps trying others; see Activity.">no progress on ${c.stalls} channels in a row</span>`);
@@ -712,7 +882,7 @@ function renderInventory() {
   const kinds = [["kick", "Kick items"], ["game", "game drops"]].filter(([k]) => cnt[k]).map(([k, l]) => `${cnt[k]} ${l}`);
   put($("#inventory"), `
     <div class="completion">
-      <div class="stat"><b>${col.owned} / ${col.total}</b><span>Kick collection · ${pct}%</span><div class="bar thin" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>
+      <div class="stat"><b>${col.owned} / ${col.total}</b><span style="text-transform:capitalize">Kick collection</span><div class="bar thin" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>
       ${col.by_rarity.map(t => `<div class="stat"><b style="color:var(--${t.rarity})">${t.owned} / ${t.total}</b><span style="text-transform:capitalize">${t.rarity}</span><div class="bar thin" style="margin-top:6px"><i style="width:${t.owned / t.total * 100}%;background:var(--${t.rarity})"></i></div></div>`).join("")}
     </div>
     ${unopened.length ? `<div class="notice" style="margin-bottom:14px"><b>${unopened.length} prize${unopened.length > 1 ? "s" : ""} waiting to be opened.</b>
@@ -763,15 +933,24 @@ function renderLogs() {
 
 // Trends: one bar per day, watch time and XP as two charts on a shared day axis (never two y-scales).
 function niceMax(v) { if (!(v > 0)) return 1; const e = 10 ** Math.floor(Math.log10(v)), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
-function barChart(days, key, max, ticks, fmtTick, fmtTip, W) {
+function barChart(days, key, max, ticks, fmtTick, fmtTip, W, part) {
   const H = 150, pl = 40, pr = 6, pt = 6, pb = 20, iw = W - pl - pr, ih = H - pt - pb, slot = iw / days.length;
   const bw = Math.max(2, Math.min(26, slot - Math.max(2, slot * .28))), every = Math.ceil(days.length / Math.max(1, Math.floor(iw / 64)));
   const Y = v => pt + ih - v / max * ih;
   let g = ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v ? 'stroke-dasharray="2 3"' : ""}/><text x="${pl - 8}" y="${Y(v) + 3}" text-anchor="end">${fmtTick(v)}</text>`).join("");
   days.forEach((d, i) => {
     const x = pl + i * slot + (slot - bw) / 2, v = d[key];
-    if (v > 0) { const h = Math.max(1.5, v / max * ih), r = Math.min(4, bw / 2, h);
-      g += `<path class="bar-r${d.today ? " today" : ""}" d="M${x},${pt + ih}V${pt + ih - h + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${pt + ih}Z"/>`; }
+    if (v > 0) {
+      // optional top segment (reward XP) above the base (watch XP), 2px surface gap between them
+      const top = part ? Math.min(v, d[part] || 0) : 0, h = Math.max(1.5, v / max * ih), ht = top / max * ih;
+      const base = top > 0 && h - ht >= 3 ? h - ht - 2 : top > 0 ? 0 : h, cap = (cls, y0, hh) => {
+        const r = Math.min(4, bw / 2, hh);
+        return `<path class="bar-r${cls}${d.today ? " today" : ""}" d="M${x},${y0}V${y0 - hh + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${y0}Z"/>`; };
+      if (top > 0) {
+        if (base > 0) g += `<rect class="bar-r${d.today ? " today" : ""}" x="${x}" y="${pt + ih - base}" width="${bw}" height="${base}"/>`;
+        g += cap(" rw", pt + ih - h + ht, ht);
+      } else g += cap("", pt + ih, h);
+    }
     g += `<rect class="hit" x="${pl + i * slot}" y="${pt}" width="${slot}" height="${ih}" data-tip="${esc(fmtTip(d))}"/>`;
     if (i % every === 0 || i === days.length - 1 && days.length < 9)
       g += `<text x="${pl + i * slot + slot / 2}" y="${H - 5}" text-anchor="middle">${d.today ? "Today" : new Date(d.day + "T12:00:00").toLocaleDateString([], days.length > 10 ? {month: "short", day: "numeric"} : {weekday: "short"})}</text>`;
@@ -787,10 +966,11 @@ function renderTrends() {
   const wd = days.filter(d => d.h != null && !d.today), xd = days.filter(d => d.xp != null && !d.today);
   const avgH = wd.length ? wd.reduce((a, d) => a + d.h, 0) / wd.length : null, avgX = xd.length ? xd.reduce((a, d) => a + d.xp, 0) / xd.length : null;
   const xmax = niceMax(Math.max(1, ...days.map(d => d.xp || 0)));
-  put(el, `<div class="card trend"><div class="hd"><b>Watch time</b><span>${avgH != null ? `avg ${hm(avgH * 3600)} / day` : ""}</span></div>
+  put(el, `<div class="card trend"><div class="hd"><b>Watch time</b><span class="avg">${avgH != null ? `avg ${hm(avgH * 3600)} / day` : ""}</span></div>
       ${barChart(days, "h", 24, [0, 12, 24], v => v + "h", d => `${label(d)} · ${d.h != null ? hm(d.h * 3600) + " watched" : "not recorded"}`, W)}</div>
-    <div class="card trend"><div class="hd"><b>XP earned</b><span>${avgX != null ? `avg ${n(Math.round(avgX))} / day` : ""}</span></div>
-      ${barChart(days, "xp", xmax, [0, xmax / 2, xmax], v => v >= 1000 ? (v / 1000) + "k" : v, d => `${label(d)} · ${d.xp != null ? n(d.xp) + " XP" : "not recorded"}${d.level_up ? " · reached level " + d.level_up : ""}`, W)}</div>`);
+    <div class="card trend"><div class="hd"><b>XP earned</b><span class="key"><i></i>Watching</span><span class="key" style="margin-left:4px"><i class="rw"></i>Rewards</span>
+        <span class="avg">${avgX != null ? `avg ${n(Math.round(avgX))} / day` : ""}</span></div>
+      ${barChart(days, "xp", xmax, [0, xmax / 2, xmax], v => v >= 1000 ? (v / 1000) + "k" : v, d => `${label(d)} · ${d.xp != null ? n(d.xp) + " XP" + (d.xp_reward ? ` (${n(d.xp - d.xp_reward)} watching, ${n(d.xp_reward)} rewards)` : "") : "not recorded"}${d.level_up ? " · reached level " + d.level_up : ""}`, W, "xp_reward")}</div>`);
   const tip = $("#tip");
   el.querySelectorAll(".hit").forEach(h => {
     h.onmousemove = e => { tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 28 + "px"; tip.textContent = h.dataset.tip; };
@@ -887,7 +1067,7 @@ function renderSettings() {
     <div class="kv" style="grid-template-columns:1fr"><div><div>Skipped streams</div><div class="small muted">Streams that stopped giving progress are skipped for 2 hours.</div></div>
       <div>${blocked.length ? blocked.map(([k, v]) => `<span class="tag" style="margin:2px">${esc(k)} · ${dur(v - S.now)} <button data-unblock="${esc(k)}" style="padding:1px 7px;font-size:10px">Unskip</button></span>`).join("") : `<span class="small muted">None</span>`}</div></div>
     ${versionRow()}
-    <div class="kv"><div><div>Account</div><div class="small muted">${S.user ? "Signed in as " + esc(S.user.username) : "Not signed in"}</div></div><button id="logoutBtn">Sign out</button></div>
+    <div class="kv"><div><div>Account</div><div class="small muted">${S.user ? "Signed in as " + esc(S.user.username) : "Not signed in"}</div></div><span class="acctbtns">${S.account !== "main" ? `<button id="removeAcct">Remove account</button>` : ""}<button id="logoutBtn">Sign out</button></span></div>
   </div>`);
   $("#settings").querySelectorAll("[data-set]").forEach(cb => cb.onchange = () => saveSettings({[cb.dataset.set]: cb.checked}));
   $("#settings").querySelectorAll("[name=claimMode]").forEach(r => r.onchange = () => { $("#settings")._html = null; saveSettings({claim_mode: r.value}); });
@@ -897,6 +1077,7 @@ function renderSettings() {
     $("#checkUpd").disabled = true; $("#checkUpd").textContent = "Checking…";
     await post("/api/action", {action: "check_update"}); $("#settings")._html = null; await load();
   };
+  if ($("#removeAcct")) $("#removeAcct").onclick = () => confirm(`Remove ${S.user ? S.user.username : "this account"} from Kick Farmer? It stops farming and its history and logs here are deleted. Nothing on Kick changes.`) && removeAccount();
   $("#logoutBtn").onclick = () => confirm("Sign out of Kick? You can then sign in with the same or a different account.") && post("/api/action", {action: "logout"}).then(load);
 }
 
@@ -904,7 +1085,7 @@ $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   tab = b.dataset.tab;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll("main > section[id^=tab-]").forEach(s => s.hidden = s.id !== "tab-" + tab);
+  document.querySelectorAll("section[id^=tab-]").forEach(s => s.hidden = s.id !== "tab-" + tab);
   if (tab === "inventory") loadInv(false);
   else render();
 };
@@ -915,6 +1096,7 @@ function paintTheme() {
   $("#themeBtn").innerHTML = darkNow() ? ICON.sun : ICON.moon;
   $("#themeBtn").title = darkNow() ? "Switch to light" : "Switch to dark";
 }
+$("#refreshBtn").innerHTML = ICON.refresh;
 $("#themeBtn").onclick = () => { localStorage.setItem("theme", darkNow() ? "light" : "dark"); paintTheme(); if (logView === "trends") { $("#trends")._html = null; renderTrends(); } };
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paintTheme);
 paintTheme();
@@ -943,9 +1125,9 @@ if (chrome.contains("macchrome") || chrome.contains("winchrome")) {
     window.pywebview?.api ? show() : addEventListener("pywebviewready", show);
   }
 }
-$("#switchBtn").onclick = () => post("/api/action", {action: "switch"}).then(load);
-$("#pauseBtn").onclick = () => post("/api/action", {action: S.paused ? "resume" : "pause"}).then(load);
+$("#now").addEventListener("click", e => { const b = e.target.closest("button[data-act]"); if (b && !b.disabled) post("/api/action", {action: b.dataset.act}).then(load); });
 $("#refreshBtn").onclick = () => { post("/api/action", {action: "refresh"}).then(load); if (tab === "inventory") loadInv(true); };
+$("#cancelAdd").onclick = () => removeAccount();
 $("#browserLogin").onclick = () => post("/api/login/browser").then(load);
 $("#tokenSave").onclick = async () => {
   const r = await post("/api/login/token", {token: $("#tokenInput").value});

@@ -8,9 +8,11 @@ Drops and rewards come from the farmer's own wins list (each has a timestamp).
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 KEEP_DAYS = 400
+XP_PER_MIN = 2      # Kick gives 2 XP per minute watched; XP prizes are paid as "N minutes" of it
+BONUS_MIN = 30      # a jump this far above the watch rate is a reward (the smallest seen is +50)
 
 
 def day_of(ts: float) -> str:
@@ -31,6 +33,32 @@ def add_xp(daily: Dict[str, Dict[str, Any]], sample: Dict[str, Any]) -> None:
     d.setdefault("xp_start", xp)
     d.setdefault("level_start", lv)
     d["xp_end"], d["level_end"] = xp, lv
+
+
+def reward_events(samples: Iterable[Dict[str, Any]]) -> List[Tuple[float, int]]:
+    """XP that came from rewards (chest XP prizes, duplicate prizes), found as jumps in the
+    5-minute XP readings above what watching earns. Returns (when, xp) pairs."""
+    s = sorted((x for x in samples if x.get("total_xp") is not None), key=lambda x: x["ts"])
+    out = []
+    for a, b in zip(s, s[1:]):
+        dt = b["ts"] - a["ts"]
+        if not 0 < dt <= 15 * 60:
+            continue
+        delta = b["total_xp"] - a["total_xp"]
+        bonus = delta - XP_PER_MIN * dt / 60
+        if bonus >= BONUS_MIN:
+            out.append((b["ts"], min(delta, int(round(bonus / 10) * 10))))
+    return out
+
+
+def mark_reward_xp(daily: Dict[str, Dict[str, Any]], samples: Iterable[Dict[str, Any]]) -> None:
+    """Store each day's reward XP (kept after the 30-day XP readings are pruned)."""
+    days: Dict[str, int] = {}
+    for ts, xp in reward_events(samples):
+        days[day_of(ts)] = days.get(day_of(ts), 0) + xp
+    for k, v in days.items():
+        d = daily.setdefault(k, {})
+        d["xp_reward"] = max(v, d.get("xp_reward", 0))
 
 
 def backfill_xp(daily: Dict[str, Dict[str, Any]], samples: Iterable[Dict[str, Any]]) -> None:
@@ -78,7 +106,9 @@ def build(daily: Dict[str, Dict[str, Any]], wins: Iterable[Dict[str, Any]],
             if d.get("level_end") and before and d["level_end"] > before:
                 level_up = d["level_end"]
         w = by_day.get(k, {"drops": [], "rewards": []})
+        xp_reward = min(xp, d.get("xp_reward", 0)) if xp is not None else None
         rows.append({"day": k, "today": k == today, "watched": d.get("watched"), "xp": xp,
+                     "xp_reward": xp_reward,
                      "level_up": level_up, "drops": list(reversed(w["drops"])),
                      "rewards": list(reversed(w["rewards"]))})
 
@@ -89,6 +119,7 @@ def build(daily: Dict[str, Dict[str, Any]], wins: Iterable[Dict[str, Any]],
         "watched": sum(watched) if watched else None,
         "xp": sum(xp_days) if xp_days else None,
         "xp_avg": round(sum(xp_days) / len(xp_days)) if xp_days else None,
+        "xp_reward": sum(r["xp_reward"] or 0 for r in rows),
         "levels": sum(1 for r in rows if r["level_up"]),
         "drops": sum(len(r["drops"]) for r in rows),
         "rewards": sum(len(r["rewards"]) for r in rows),

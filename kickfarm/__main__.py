@@ -11,7 +11,7 @@ from logging.handlers import RotatingFileHandler
 from aiohttp import web
 
 from . import store
-from .engine import Engine
+from .accounts import Farm
 from .login import browser_login
 from .web import make_app
 
@@ -30,9 +30,10 @@ def setup_logging(verbose: bool) -> None:
 
 
 async def main(args) -> None:
-    engine = Engine()
+    farm = Farm()
+    engine = farm.primary
     port = args.port or engine.settings.get("port", 8787)
-    runner = web.AppRunner(make_app(engine), access_log=None)
+    runner = web.AppRunner(make_app(farm), access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
     url = f"http://127.0.0.1:{port}/"
@@ -48,11 +49,13 @@ async def main(args) -> None:
             loop.add_signal_handler(sig, stop.set)
         except NotImplementedError:  # Windows
             pass
-    task = asyncio.ensure_future(engine.run())
+    task = asyncio.ensure_future(farm.run())
     await stop.wait()
     task.cancel()
-    await engine._stop_watch()
-    await engine.api.close()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
     await runner.cleanup()
 
 

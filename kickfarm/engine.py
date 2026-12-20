@@ -81,10 +81,47 @@ def _join(names: List[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
+def _xp_winner(w: Optional[Dict[str, Any]]) -> bool:
+    """Kick reports an XP prize as a placeholder 'winner' with a watch_time amount."""
+    w = w or {}
+    return bool(w.get("watch_time")) or set(str(w.get("id") or "0")) <= set("0-")
+
+
+def prize_of(ch: Dict[str, Any], owned: List[Dict[str, Any]],
+             bonuses: List[Tuple[float, int]]) -> Optional[Dict[str, Any]]:
+    """The prize a claimed chest gave: {name, rarity, image, type, dupe, xp, ts}."""
+    w, ts = ch.get("winner"), parse_ts(ch.get("claimed_at"))
+    if not w or not ts:
+        return None
+    near = next((x for t, x in bonuses if abs(t - ts) <= 10 * 60), None)  # XP seen arriving
+    if _xp_winner(w):
+        mins = (w.get("watch_time") or {}).get("watch_time_minutes") or 0
+        return {"kind": "xp", "xp": history.XP_PER_MIN * mins or near, "ts": ts}
+    mine = [r for r in owned if r.get("reward_id") == w.get("id")]
+    first = min((parse_ts(r.get("obtained_at")) or ts for r in mine), default=None)
+    dupe = first is not None and first < ts - 120
+    p = {"kind": "item", "name": (mine[0].get("display_label") if mine else None)
+         or inventory.card_name(w.get("card_url"), "Prize"),
+         "rarity": (w.get("rarity") or (mine[0].get("rarity") if mine else "") or "").lower(),
+         "image": w.get("thumbnail_url") or (mine[0].get("thumbnail_url") if mine else None),
+         "type": mine[0].get("type") if mine else None, "dupe": dupe, "ts": ts}
+    if dupe:
+        cons = (ch.get("consolation") or {}).get("watch_time_minutes")
+        p["xp"] = near or (history.XP_PER_MIN * cons if cons else None)
+    return p
+
+
+class DuplicateAccount(Exception):
+    """That Kick account is already signed in on another account tab."""
+
+
 class Engine:
-    def __init__(self) -> None:
-        self.settings = store.load_settings()
-        self.api = KickAPI(store.load_token() or None)
+    def __init__(self, st: Optional["store.Store"] = None, account_id: str = "main") -> None:
+        self.store = st or store.default()
+        self.id = account_id
+        self.others = lambda: set()  # user ids signed in on this computer's other accounts
+        self.settings = self.store.load_settings()
+        self.api = KickAPI(self.store.load_token() or None)
         self.user: Optional[Dict[str, Any]] = None
         self.status = "starting"
         self.paused = False
@@ -96,18 +133,19 @@ class Engine:
         self.campaigns: List[Dict[str, Any]] = []
         self.challenges: List[Dict[str, Any]] = []
         self.streak: Any = None
-        self.xp = store.load_xp()
+        self.xp = self.store.load_xp()
         self.blocked: Dict[str, float] = {}
         self.stalls: Dict[str, int] = {}       # campaign id -> streams in a row without progress
         self.seen_campaigns: Optional[set] = None
         self.campaign_names: Dict[str, str] = {}
         self.reconnects_seen = 0
-        self.claimed_keys = set(store.read_json("claims.json", []))
-        self.events: collections.deque = collections.deque(store.load_events(), maxlen=500)
+        self.claimed_keys = set(self.store.read_json("claims.json", []))
+        self.events: collections.deque = collections.deque(self.store.load_events(), maxlen=500)
         self.wins: collections.deque = collections.deque(
-            dedupe_wins(store.read_json("wins.json", [])), maxlen=1000)
-        self.daily: Dict[str, Dict[str, Any]] = store.read_json("daily.json", {})
+            dedupe_wins(self.store.read_json("wins.json", [])), maxlen=1000)
+        self.daily: Dict[str, Dict[str, Any]] = self.store.read_json("daily.json", {})
         history.backfill_xp(self.daily, self.xp)
+        history.mark_reward_xp(self.daily, self.xp)
         self.last_watch_tick: Optional[float] = None
         self.daily_saved = 0.0
         self.unit_marks: Dict[str, Tuple[int, float]] = {}  # campaign -> (units, when they last rose)
@@ -117,8 +155,8 @@ class Engine:
         self.watch_stopped = 0.0
         self.explain = False  # say what the next search decided (after a settings change)
         self.last_idle_check = 0.0
-        self.last_prize: Optional[Dict[str, Any]] = None  # newest daily-chest prize in your inventory
-        self.last_prize_key: Optional[str] = None
+        self.prizes: Dict[str, Dict[str, Any]] = self.store.read_json("prizes.json", {})  # chest name -> its last prize
+        self.prizes_key: Optional[str] = None
         self.ready_told: set = set()  # rewards we told you are waiting for you on Kick
         self.last_refresh = self.last_campaigns = self.last_search = 0.0
         self.last_compact = time.time()
@@ -131,7 +169,7 @@ class Engine:
         e = {"ts": time.time(), "level": level, "kind": kind, "msg": msg}
         self.events.append(e)
         try:
-            store.append_event(e)
+            self.store.append_event(e)
         except OSError:
             pass
         getattr(log, "warning" if level == "warn" else level, log.info)(msg)
@@ -152,7 +190,7 @@ class Engine:
         for k, v in patch.items():
             if k in store.DEFAULT_SETTINGS:
                 self.settings[k] = v
-        store.save_settings(self.settings)
+        self.store.save_settings(self.settings)
         self.campaigns = merge_campaigns(self.raw_campaigns, self.progress)
         self._log_settings_change(old_order, old_off, patch)
         self.last_search = self.last_idle_check = 0  # re-plan right away
@@ -198,10 +236,13 @@ class Engine:
         except Exception:
             await api.close()
             raise
+        if me.get("id") is not None and me.get("id") in self.others():
+            await api.close()
+            raise DuplicateAccount(me.get("username") or "")
         await self._stop_watch()
         await self.api.close()
         self.api, self.user = api, me
-        store.save_token(token)
+        self.store.save_token(token)
         self.event(f"Signed in as {me.get('username')}", kind="account")
         self.last_refresh = self.last_campaigns = self.last_search = 0
         self.poke()
@@ -209,10 +250,10 @@ class Engine:
 
     async def logout(self) -> None:
         await self._stop_watch()
-        store.clear_token()
+        self.store.clear_token()
         # forget the kick.com login in the sign-in browser too, so the next sign-in can be
         # a different account instead of silently reusing this one
-        shutil.rmtree(store.DATA / "browser-profile", ignore_errors=True)
+        shutil.rmtree(self.store.root / "browser-profile", ignore_errors=True)
         name = (self.user or {}).get("username")
         self.api.token, self.user, self.status = None, None, "login_required"
         self.login_state = {"state": "idle"}
@@ -278,7 +319,7 @@ class Engine:
             return
         await self.ensure_target()
         if now - self.last_compact > 86400:
-            store.compact_xp(self.xp)
+            self.store.compact_xp(self.xp)
             history.prune(self.daily)
             self.last_compact = now
 
@@ -294,7 +335,7 @@ class Engine:
 
     def _save_daily(self, force: bool = False) -> None:
         if force or time.time() - self.daily_saved > 60:
-            store.write_json("daily.json", self.daily)
+            self.store.write_json("daily.json", self.daily)
             self.daily_saved = time.time()
 
     def history(self, days: Optional[int]) -> Dict[str, Any]:
@@ -329,8 +370,8 @@ class Engine:
         self.campaign_names = {cid: c["name"] for cid, c in ids.items()}
         await self._claim_drops()
         await self._daily()
-        await self._last_prize()
         await self._level()
+        await self._prizes()
         if self.instant():
             await self._unbox()
         self.last_refresh = time.time()
@@ -409,29 +450,32 @@ class Engine:
                 if e.status not in (400, 409, 422):
                     continue
             self.claimed_keys.add(key)
-            store.write_json("claims.json", sorted(self.claimed_keys)[-500:])
+            self.store.write_json("claims.json", sorted(self.claimed_keys)[-500:])
         try:
             self.streak = await self.api.streak()
         except KickError:
             pass
 
-    async def _last_prize(self) -> None:
-        """Your newest daily-chest prize, wherever it was claimed (on Kick or by the farmer).
-        Looked up once at start and again each time a daily chest is claimed."""
-        key = "|".join(str(c.get("claimed_at")) for c in self.challenges
-                       if c.get("recurrence") == "daily" or "daily" in (c.get("name") or "").lower())
-        if key == self.last_prize_key and self.last_prize is not None:
+    async def _prizes(self) -> None:
+        """What each chest (daily, weekly, event case) gave you last, wherever it was claimed:
+        an item, an item you already had (a duplicate, paid in XP) or an XP prize.
+        Looked up again only when a chest is claimed."""
+        key = "|".join(f"{c.get('id')}:{c.get('claimed_at')}" for c in self.challenges)
+        if key == self.prizes_key:
             return
-        try:
-            owned = await self.api.owned_rewards()
-        except (KickError, AttributeError):
-            return
-        daily = [r for r in owned if r.get("source") == "daily_rewards" and r.get("obtained_at")]
-        if daily:
-            r = max(daily, key=lambda r: parse_ts(r["obtained_at"]) or 0)
-            self.last_prize = {"name": r.get("display_label"), "rarity": r.get("rarity"),
-                               "image": r.get("thumbnail_url"), "ts": parse_ts(r["obtained_at"])}
-        self.last_prize_key = key
+        owned: List[Dict[str, Any]] = []
+        if any(not _xp_winner(c.get("winner")) for c in self.challenges if c.get("claimed_at")):
+            try:
+                owned = await self.api.owned_rewards()
+            except (KickError, AttributeError):
+                return
+        bonuses = history.reward_events(self.xp[-600:])
+        for c in self.challenges:
+            p = prize_of(c, owned, bonuses)
+            if p:
+                self.prizes[c.get("name") or c.get("id")] = p
+        self.store.write_json("prizes.json", self.prizes)
+        self.prizes_key = key
 
     async def _level(self) -> None:
         lv = await self.api.level()
@@ -441,9 +485,14 @@ class Engine:
              "progress_xp": lv.get("progress_xp"), "xp_to_next_level": lv.get("xp_to_next_level")}
         if self.xp and s["level"] and self.xp[-1].get("level") and s["level"] > self.xp[-1]["level"]:
             self.event(f"Level up! Now level {s['level']}", "success", kind="reward")
+        prev = self.xp[-1] if self.xp else None
         self.xp.append(s)
-        store.append_xp(s)
+        self.store.append_xp(s)
         history.add_xp(self.daily, s)
+        if prev:
+            for ts, xp in history.reward_events([prev, s]):
+                d = self.daily.setdefault(history.day_of(ts), {})
+                d["xp_reward"] = d.get("xp_reward", 0) + xp
         self._save_daily(force=True)
 
     async def _unbox(self) -> None:
@@ -474,14 +523,14 @@ class Engine:
                 w.update(name=name or w.get("name"), type=b.get("type") or w.get("type"),
                          image=b.get("thumbnail_url") or w.get("image"),
                          rarity=b.get("rarity") or w.get("rarity"))
-                store.write_json("wins.json", list(self.wins))
+                self.store.write_json("wins.json", list(self.wins))
                 return
         self._win(name, b.get("type") or "reward", source, b.get("thumbnail_url"), b.get("rarity"))
 
     def _win(self, name, kind, source, image, rarity=None) -> None:
         self.wins.appendleft({"ts": time.time(), "name": name, "kind": kind, "source": source,
                               "image": image, "rarity": rarity})
-        store.write_json("wins.json", list(self.wins))
+        self.store.write_json("wins.json", list(self.wins))
 
     def _check_elsewhere(self, c: Dict[str, Any], now: float) -> None:
         """Progress on a campaign this farmer isn't watching means another device on the same
@@ -767,7 +816,7 @@ class Engine:
             "xp_series": [[s["ts"], s["total_xp"]] for s in self.xp if s["ts"] > now - 7 * 86400],
             "events": list(self.events)[-300:][::-1], "wins": list(self.wins)[:60],
             "blocked": {k: v for k, v in self.blocked.items() if v > now},
-            "other_device": self.other_device(now), "last_prize": self.last_prize,
+            "other_device": self.other_device(now), "prizes": self.prizes,
             "settings": self.settings, "login": self.login_state,
             "next_refresh": self.last_refresh + REFRESH_EVERY,
         }
@@ -792,10 +841,10 @@ class Engine:
         out = inventory.build(got["rewards"], got["collectibles"], got["boxed"],
                               merge_campaigns(self.raw_campaigns, self.progress, now=0.0),
                               self.wins)
-        saved = store.read_json("game_drops.json", [])
+        saved = self.store.read_json("game_drops.json", [])
         keep = inventory.keep_game_drops(out, saved)
         if len(keep) != len(saved):
-            store.write_json("game_drops.json", keep)
+            self.store.write_json("game_drops.json", keep)
         out["errors"] = errors
         out["claim_mode"] = self.settings.get("claim_mode")
         return out
