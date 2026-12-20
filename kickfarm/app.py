@@ -126,9 +126,55 @@ class _FitMixin:
         if w is not None and dh:
             w.resize(w.width, w.height + dh)
 
+    def compact(self, on, width=0, height=0):
+        """Widget mode: shrink the window to just the console panel (on), or back to the size
+        it had before (off). Called again while on when the panel changes height."""
+        w = getattr(self, "_win", None)
+        if w is None:
+            return
+        if on:
+            if getattr(self, "_full", None) is None:
+                self._full = (w.width, w.height)
+            self._limits(200, 200)
+            self._chrome(False)
+            w.resize(max(200, int(width)), max(200, int(height)))
+        else:
+            full, self._full = getattr(self, "_full", None), None
+            self._chrome(True)
+            w.resize(*(full or (1330, 800)))
+            self._limits(420, 500)
+
+    def _limits(self, mw, mh):  # smallest size the window may be dragged to
+        pass
+
+    def _chrome(self, show):  # the system's window buttons, if any
+        pass
+
 
 class _MacWindowApi(_FitMixin):
     """Called by the page: drag the window by the top row while the mouse button is held."""
+
+    def _limits(self, mw, mh):
+        import AppKit
+        from PyObjCTools import AppHelper
+        w = getattr(self, "_native", None)
+        if w is not None:
+            AppHelper.callAfter(lambda: w.setMinSize_(AppKit.NSMakeSize(mw, mh)))
+
+    def _chrome(self, show):  # the red / yellow / green buttons would sit on the widget
+        import AppKit
+        from PyObjCTools import AppHelper
+        w = getattr(self, "_native", None)
+        if w is None:
+            return
+
+        def go():
+            for k in (AppKit.NSWindowCloseButton, AppKit.NSWindowMiniaturizeButton,
+                      AppKit.NSWindowZoomButton):
+                b = w.standardWindowButton_(k)
+                if b is not None:
+                    b.setHidden_(not show)
+        AppHelper.callAfter(go)
 
     def drag_start(self):
         import AppKit
@@ -231,6 +277,12 @@ class _WinWindowApi(_FitMixin):
     def _ui(self, fn) -> None:
         from System import Action
         self._form.BeginInvoke(Action(fn))
+
+    def _limits(self, mw, mh):
+        def go():
+            from System.Drawing import Size
+            self._form.MinimumSize = Size(mw, mh)
+        self._ui(go)
 
     def drag_start(self):
         def go():  # hand the press to Windows as a title-bar drag (also gives drag-to-snap)
