@@ -365,10 +365,10 @@ button.iconkey .ico{width:14px;height:14px}
 .trend svg{display:block;width:100%;overflow:visible}
 .trend svg text{font-family:var(--mono);font-size:10px;fill:var(--muted)}
 .trend .bar-r{fill:var(--accent)}
-.trend .bar-r.rw{fill:var(--info)}
+.trend .bar-r.rk{fill:var(--info)}
 .trend .bar-r.today{opacity:.45}
 .trend .key{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-left:12px}
-.trend .key i{width:9px;height:9px;border-radius:2px;background:var(--accent)}.trend .key i.rw{background:var(--info)}
+.trend .key i{width:9px;height:9px;border-radius:2px;background:var(--accent)}.trend .key i.rk{background:var(--info)}
 .trend .hit{fill:transparent;cursor:default}
 .footnote{margin:22px 2px 0;color:var(--faint)}
 
@@ -469,7 +469,7 @@ button.addacct:active{transform:none;box-shadow:none}
 button.iconkey.sizekey{position:absolute;top:23px;right:24px;z-index:2;min-width:0;padding:4px 5px;opacity:0;transition:opacity .2s}
 button.iconkey.sizekey .ico{width:11px;height:11px}
 .console:hover button.iconkey.sizekey{opacity:1}
-html.compact header,html.compact .side > .tabs,html.compact .content,html.compact .sbar,html.compact #loginOverlay{display:none !important}
+html.compact:not(.multi) header,html.compact .side > .tabs,html.compact .content,html.compact .sbar,html.compact #loginOverlay{display:none !important}
 html.compact,html.compact body{height:100%;overflow:hidden}
 html.compact main{padding:0 !important;max-width:none;height:100%}
 html.compact .layout{display:block;height:100%}
@@ -477,6 +477,15 @@ html.compact .side{position:static;padding:0;margin:0;width:auto;height:auto;max
 html.compact .side > .console{width:auto;border:0;border-radius:0;box-shadow:none;-webkit-user-select:none;user-select:none;cursor:default}
 html.compact .now{flex-direction:row}
 html.compact .now img.thumb{width:150px}
+/* widget with several accounts: just the folder tabs on top, sitting on the panel */
+html.compact.multi header{position:static;padding:0 8px !important;min-height:0;gap:0;background:none;border:0;box-shadow:none}
+html.compact.multi header > :not(#folders){display:none !important}
+html.compact .folders{margin:0;padding:6px 10px 0 2px;flex:1}
+html.compact .folder{flex:0 1 auto;min-width:0;max-width:170px;padding:0 14px 0 11px;font-size:12px;gap:6px}
+html.compact .folder.on:before,html.compact .folder.on:after{background:var(--panel)}
+html.compact .folders.even .folder{flex:1 1 0}
+html.compact .folders.icons .folder{flex:none;padding:0 11px 0 10px}
+html.compact .folders.icons .folder span:not(.led){display:none}
 </style>
 <script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
 if (/[?&]chrome=mac/.test(location.search)) document.documentElement.classList.add("macchrome");
@@ -599,7 +608,8 @@ let compact = false, compactH = 0;
 const wapi = () => window.pywebview?.api;
 function sizeCompact() {
   requestAnimationFrame(() => {
-    const h = Math.ceil($(".console").scrollHeight);
+    const hd = document.documentElement.classList.contains("multi") ? $("header").offsetHeight : 0;
+    const h = Math.ceil($(".console").scrollHeight + hd);
     if (compact && Math.abs(h - compactH) > 1) { compactH = h; wapi()?.compact(true, 372, h); }
   });
 }
@@ -607,6 +617,7 @@ function setCompact(on) {
   if (!wapi()?.compact) return;
   compact = on; compactH = 0; localStorage.setItem("compact", on ? "1" : "");
   document.documentElement.classList.toggle("compact", on);
+  if (S) renderFolders();
   if (on) { fitted = true; sizeCompact(); } else wapi().compact(false);
 }
 
@@ -662,7 +673,12 @@ const STATUS_SHORT = {farming: "farming drops", watching: "watching for XP", idl
   login_required: "needs sign-in", starting: "starting"};
 function renderFolders() {
   const list = S.accounts || [];
-  if (list.length < 2) { put($("#folders"), ""); return; }  // one account: plain top strip, no tabs
+  const multi = list.length >= 2, root = document.documentElement.classList;
+  if (root.contains("multi") !== multi) { root.toggle("multi", multi); if (compact) sizeCompact(); }
+  // widget: three folders fit with names; past four only the light and picture
+  $("#folders").classList.toggle("icons", compact && list.length > 4);
+  $("#folders").classList.toggle("even", compact && list.length === 4);  // four: equal widths, names cut short
+  if (!multi) { put($("#folders"), ""); return; }  // one account: plain top strip, no tabs
   put($("#folders"), list.map((a, i) => {
     const on = a.id === S.account;
     return `<button class="folder${on ? " on" : ""}" data-acct="${esc(a.id)}" style="z-index:${on ? 30 : 20 - i}"
@@ -985,7 +1001,7 @@ function barChart(days, key, max, ticks, fmtTick, fmtTip, W, part) {
         return `<path class="bar-r${cls}${d.today ? " today" : ""}" d="M${x},${y0}V${y0 - hh + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${y0}Z"/>`; };
       if (top > 0) {
         if (base > 0) g += `<rect class="bar-r${d.today ? " today" : ""}" x="${x}" y="${pt + ih - base}" width="${bw}" height="${base}"/>`;
-        g += cap(" rw", pt + ih - h + ht, ht);
+        g += cap(" rk", pt + ih - h + ht, ht);
       } else g += cap("", pt + ih, h);
     }
     g += `<rect class="hit" x="${pl + i * slot}" y="${pt}" width="${slot}" height="${ih}" data-tip="${esc(fmtTip(d))}"/>`;
@@ -1005,7 +1021,7 @@ function renderTrends() {
   const xmax = niceMax(Math.max(1, ...days.map(d => d.xp || 0)));
   put(el, `<div class="card trend"><div class="hd"><b>Watch time</b><span class="avg">${avgH != null ? `avg ${hm(avgH * 3600)} / day` : ""}</span></div>
       ${barChart(days, "h", 24, [0, 12, 24], v => v + "h", d => `${label(d)} · ${d.h != null ? hm(d.h * 3600) + " watched" : "not recorded"}`, W)}</div>
-    <div class="card trend"><div class="hd"><b>XP earned</b><span class="key"><i></i>Watching</span><span class="key" style="margin-left:4px"><i class="rw"></i>Rewards</span>
+    <div class="card trend"><div class="hd"><b>XP earned</b><span class="key"><i></i>Watching</span><span class="key" style="margin-left:4px"><i class="rk"></i>Rewards</span>
         <span class="avg">${avgX != null ? `avg ${n(Math.round(avgX))} / day` : ""}</span></div>
       ${barChart(days, "xp", xmax, [0, xmax / 2, xmax], v => v >= 1000 ? (v / 1000) + "k" : v, d => `${label(d)} · ${d.xp != null ? n(d.xp) + " XP" + (d.xp_reward ? ` (${n(d.xp - d.xp_reward)} watching, ${n(d.xp_reward)} rewards)` : "") : "not recorded"}${d.level_up ? " · reached level " + d.level_up : ""}`, W, "xp_reward")}</div>`);
   const tip = $("#tip");
