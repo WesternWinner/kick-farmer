@@ -20,7 +20,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "idle_channels": [],     # preferred channels for idle watching (else followed, else top)
     # "instant": claim finished drops and reward chests and open them right away.
     # "backup": leave them for you to claim and open on Kick; claim them just before they'd
-    #           expire if you haven't (left unopened, so you still get the reveal on Kick).
+    #           expire if you haven't. Claiming is the only step: the prize goes straight into
+    #           your Kick inventory (Kick's case animation only plays when you claim on Kick).
     "claim_mode": "instant",
     "port": 8787,
     "skip_version": "",      # update the user chose to skip in the menu (still shown in Settings)

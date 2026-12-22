@@ -72,6 +72,23 @@ class ClaimModes(unittest.TestCase):
         run(self.e._unbox())
         self.assertEqual([(w["name"], w["kind"]) for w in self.e.wins], [("CigAro", "daily")])
 
+    def test_claimed_chest_names_its_prize(self):
+        self.e.settings["claim_mode"] = "instant"
+        winners = {"Daily Reward": {"id": "0", "watch_time": {"watch_time_minutes": 25}},
+                   "Weekly Reward": {"id": "w1", "card_url": "x/Copege_Uncommon_card_89.png"}}
+        self.api.chests = [chest("Daily Reward", 9000), chest("Weekly Reward", 9000, "weekly")]
+
+        async def claim(cid):
+            self.api.chests = [dict(c, status="claimed", claimed_at="2026-12-21T09:35:40Z",
+                                    winner=winners[cid]) if c["id"] == cid else c for c in self.api.chests]
+            return {"data": {"type": {"name": "level"}}}
+        self.api.claim_challenge = claim
+        run(self.e._daily())
+        said = [e["msg"] for e in self.e.events if e["msg"].startswith("Claimed ")][-2:]
+        xp = eng.history.XP_PER_MIN * 25
+        self.assertEqual(sorted(said), [f"Claimed Daily Reward - won {xp:,} XP", "Claimed Weekly Reward - won Copege"])
+        self.assertEqual(sorted(w["name"] for w in self.e.wins), ["Copege", "XP prize (Daily Reward)"])
+
     def test_backup_waits_until_just_before_expiry(self):
         self.e.settings["claim_mode"] = "backup"
         c = campaign("A", 1, units=60)
@@ -121,6 +138,12 @@ class OldSettings(unittest.TestCase):
 
 
 class DoubledWins(unittest.TestCase):
+    def test_level_wins_become_xp_prizes(self):
+        wins = [{"ts": 10.0, "name": "level", "kind": "daily", "source": s, "image": None}
+                for s in ("Daily Reward", "Weekly Reward")]
+        self.assertEqual([w["name"] for w in eng.dedupe_wins(wins)],
+                         ["XP prize (Daily Reward)", "XP prize (Weekly Reward)"])
+
     def test_old_doubles_are_merged(self):
         t = 1796095497.0
         wins = [  # newest first, as stored
@@ -185,13 +208,12 @@ class Inventory(unittest.TestCase):
                               {"id": "r3", "name": "Not yet", "claimed": False}]}]
         rewards.append({"id": "3", "display_label": "Aloo", "type": "emote", "source": "daily_rewards",
                         "source_label": "Daily Rewards", "rarity": "uncommon", "obtained_at": "2026-12-18T03:00:00Z"})
-        out = inventory.build(rewards, col, [{"id": "b", "display_label": "Box"}], camps,
+        out = inventory.build(rewards, col, camps,
                               [{"name": "Kick Locker", "ts": 5.0}])
         groups = sorted((i["group"], i["name"]) for i in out["items"])
         self.assertEqual(groups, [("collection", "Aloo"), ("collection", "GOAT"), ("game", "Kick Locker"),
-                                  ("kick", "Aloo"), ("kick", "Navi Gang"), ("kick", "Xmas Red"),
-                                  ("unopened", "Box")])
-        self.assertEqual(out["counts"], {"kick": 3, "game": 1, "unopened": 1})
+                                  ("kick", "Aloo"), ("kick", "Navi Gang"), ("kick", "Xmas Red")])
+        self.assertEqual(out["counts"], {"kick": 3, "game": 1})
         self.assertEqual((out["collection"]["owned"], out["collection"]["total"]), (1, 2))
         by = {(i["group"], i["name"]): i for i in out["items"]}
         # the collection card gets the date you won it; game drops the date the farmer claimed it
@@ -202,9 +224,9 @@ class Inventory(unittest.TestCase):
     def test_game_drops_are_kept_after_kick_stops_listing_them(self):
         camp = [{"name": "Kick Off 2", "category": {"name": "Rust"}, "ends_at": 1.0, "connect_url": "https://f",
                  "rewards": [{"id": "r9", "name": "Kick Locker", "claimed": True, "image": "l"}]}]
-        first = inventory.build([], [], [], camp, [])
+        first = inventory.build([], [], camp, [])
         saved = inventory.keep_game_drops(first, [])
-        later = inventory.build([], [], [], [], [])   # Kick no longer lists the campaign
+        later = inventory.build([], [], [], [])   # Kick no longer lists the campaign
         inventory.keep_game_drops(later, saved)
         self.assertEqual([(i["group"], i["name"]) for i in later["items"]], [("game", "Kick Locker")])
         self.assertEqual(later["counts"]["game"], 1)

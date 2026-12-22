@@ -6,7 +6,6 @@
   owned or still missing. Owned ones are also Kick items; they get that item's date here
 - Game drops: claimed drop rewards that land in a game (e.g. Rust skins), which Kick's own
   inventory doesn't list; they come from your drop progress, including ended campaigns
-- Unopened: prizes waiting for their reveal on Kick
 """
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ def _rarity(v: Any) -> str:
 
 
 def build(rewards: Optional[List[Dict[str, Any]]], collectibles: Optional[List[Dict[str, Any]]],
-          boxed: Optional[List[Dict[str, Any]]], campaigns: Iterable[Dict[str, Any]],
+          campaigns: Iterable[Dict[str, Any]],
           wins: Iterable[Dict[str, Any]], now: Optional[float] = None) -> Dict[str, Any]:
     now = now if now is not None else time.time()
     won: Dict[str, float] = {}
@@ -50,12 +49,6 @@ def build(rewards: Optional[List[Dict[str, Any]]], collectibles: Optional[List[D
                       "type": r.get("type") or "reward", "rarity": _rarity(r.get("rarity")),
                       "image": r.get("thumbnail_url"), "source": r.get("source_label") or "",
                       "date": date, "owned": True, "_daily": r.get("source") == "daily_rewards"})
-    for b in boxed or []:
-        name = b.get("display_label") or "Prize"
-        items.append({"id": b.get("id"), "group": "unopened", "name": name,
-                      "type": b.get("type") or "reward", "rarity": _rarity(b.get("rarity")),
-                      "image": b.get("thumbnail_url"), "source": b.get("source_label") or "",
-                      "date": parse_ts(b.get("obtained_at")), "owned": True})
     for c in campaigns:
         if not c.get("connect_url"):
             continue  # no game account to link: its rewards are Kick emotes/badges, listed above

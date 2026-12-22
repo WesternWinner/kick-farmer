@@ -506,7 +506,7 @@ if (/[?&]chrome=win/.test(location.search)) document.documentElement.classList.a
   <div class="side">
   <nav class="tabs" id="tabs">
     <button data-tab="campaigns" class="on">Drops</button>
-    <button data-tab="inventory">Inventory<span class="newdot" id="boxDot" hidden title="Prizes waiting to be opened on Kick"></span></button>
+    <button data-tab="inventory">Inventory</button>
     <button data-tab="activity">Logs</button>
     <button data-tab="settings">Settings<span class="newdot" id="updDot" hidden title="Update available"></span></button>
   </nav>
@@ -750,9 +750,12 @@ function chestTile(o) {
   const claimed = (o.status || "").toLowerCase() === "claimed";
   const hrs = need >= 120, fmt = m => hrs ? (m % 60 ? (m / 60).toFixed(1) : m / 60) : m;
   const reading = `${fmt(have)}<span> / ${fmt(need)} ${hrs ? "H" : "MIN"}</span>`;
-  const daily = o === S.daily || o.id === S.daily?.id, margin = daily ? 2 : 12;
+  // same rule the farmer claims by: chests that reset every day get 2 hours, the rest 12
+  const daily = o.recurrence === "daily" || /daily/i.test(o.name || ""), margin = daily ? 2 : 12;
+  const resetAt = Date.parse((o.window || o.active_period || {}).ends_at || "");
+  const when = isFinite(resetAt) ? new Date(resetAt - margin * 3600e3).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"}) : null;
   const state = claimed ? `${led("ok")}Claimed`
-    : p >= 100 ? (backup() ? `${led("warn")}<a href="https://kick.com/rewards-hub" target="_blank" rel="noopener" title="If you don't, the farmer claims it ${margin} hours before it resets">Claim on Kick</a>` : `${led("info")}Claiming`)
+    : p >= 100 ? (backup() ? `${led("warn")}<a href="https://kick.com/rewards-hub" target="_blank" rel="noopener" title="If you don't, the farmer claims it ${when ? `at ${when}, ` : ""}${margin} hours before it resets">Claim on Kick</a>` : `${led("info")}Claiming`)
     : `${led("")}${dur((need - have) * 60)} to go`;
   const reset = o.window?.ends_at ? Date.parse(o.window.ends_at) / 1000 - S.now : null;
   const ends = o.active_period?.ends_at;
@@ -906,7 +909,6 @@ async function loadInv(fresh) {
   const r = await fetch("/api/inventory" + (fresh ? "?fresh=1" : ""));
   INV = await r.json();
   if (INV.error) { put(box, `<div class="empty">${esc(INV.error)}</div>`); return; }
-  $("#boxDot").hidden = !(INV.counts || {}).unopened;
   renderInventory();
 }
 
@@ -915,8 +917,7 @@ const SORTS = [["new", "Newest"], ["rarity", "Rarity"], ["type", "Type"], ["name
 let inv = {show: "owned", q: "", type: "", rarity: "", own: "owned", sort: "new"};
 function renderInventory() {
   const all = INV.items || [], col = INV.collection || {by_rarity: [], owned: 0, total: 0}, cnt = INV.counts || {};
-  const unopened = all.filter(i => i.group === "unopened");
-  let pool = all.filter(i => i.group !== "unopened");
+  let pool = all;
   if (inv.show === "owned") pool = pool.filter(i => i.group !== "collection");
   else if (inv.show === "collection") pool = pool.filter(i => i.group === "collection" && (inv.own === "all" || (inv.own === "owned") === i.owned));
   else pool = pool.filter(i => i.group === inv.show);
@@ -938,10 +939,6 @@ function renderInventory() {
       <div class="stat"><b>${col.owned} / ${col.total}</b><span style="text-transform:capitalize">Kick collection</span><div class="bar thin" style="margin-top:6px"><i style="width:${pct}%"></i></div></div>
       ${col.by_rarity.map(t => `<div class="stat"><b style="color:var(--${t.rarity})">${t.owned} / ${t.total}</b><span style="text-transform:capitalize">${t.rarity}</span><div class="bar thin" style="margin-top:6px"><i style="width:${t.owned / t.total * 100}%;background:var(--${t.rarity})"></i></div></div>`).join("")}
     </div>
-    ${unopened.length ? `<div class="notice" style="margin-bottom:14px"><b>${unopened.length} prize${unopened.length > 1 ? "s" : ""} waiting to be opened.</b>
-      ${INV.claim_mode === "backup" ? "You chose to claim and open rewards on Kick." : "The farmer opens these at its next refresh."}
-      <a href="https://kick.com/rewards-hub/inventory" target="_blank" rel="noopener">Open them on Kick ${ICON.out}</a>
-      <div class="items" style="margin-top:10px">${unopened.map(itemCard).join("")}</div></div>` : ""}
     <div class="filters">
       <select id="iShow" aria-label="Show">${SHOWS.map(([k, l]) => `<option value="${k}" ${k === inv.show ? "selected" : ""}>${l}${k === "owned" ? "" : ` (${k === "collection" ? col.total : cnt[k] || 0})`}</option>`).join("")}</select>
       ${inv.show === "collection" ? `<div class="seg">${[["owned", "Collected"], ["missing", "Missing"], ["all", "All"]].map(([k, l]) => `<button data-own="${k}" class="${inv.own === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
@@ -1111,7 +1108,7 @@ function renderSettings() {
   put($("#settings"), `<div class="card">
     <div class="kv" style="grid-template-columns:1fr"><div><div>Claiming rewards</div><div class="small muted">Finished drops and reward chests (daily, weekly and event cases). Either way you never lose one.</div></div>
       <div class="choice">${[["instant", "Claim right away", "The farmer claims and opens them as soon as they're ready."],
-        ["backup", "I'll claim them on Kick", "Leaves them for you, so you get the reveal on Kick. If you forget, the farmer claims them just before they'd be lost: drops on the campaign's last day, the daily chest 2 hours before it resets, weekly and event chests 12 hours before. It leaves those unopened for you."]]
+        ["backup", "I'll claim them on Kick", "Leaves them for you, so you get the reveal on Kick. If you forget, the farmer claims them just before they'd be lost: drops on the campaign's last day, chests that reset every day (like the daily reward) 2 hours before they reset, weekly chests and longer ones 12 hours before. Whatever it claims goes straight into your Kick inventory, with nothing else to do; a chest it claims skips Kick's case-opening animation."]]
         .map(([k, l, h]) => `<label class="${(s.claim_mode || "instant") === k ? "on" : ""}"><input type="radio" name="claimMode" value="${k}" ${(s.claim_mode || "instant") === k ? "checked" : ""}><span><b>${l}</b><br><span class="small muted">${h}</span></span></label>`).join("")}</div></div>
     ${row("idle_watch", "Watch when no drops are live", "Keeps earning XP and daily-reward minutes between campaigns.")}
     ${row("skip_unlinked", "Skip campaigns needing an unlinked game account", "Their drops can't be redeemed until you link the account.")}

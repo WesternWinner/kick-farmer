@@ -31,29 +31,13 @@ BACKUP_CHEST_MARGIN = 2 * 3600    # daily reward chest: the last 2 hours before 
 BACKUP_EVENT_MARGIN = 12 * 3600   # weekly and event chests
 
 
-def _find_label(v: Any) -> Optional[str]:
-    """Best-effort name of whatever a claim returned (wheel prize, drop reward)."""
-    if isinstance(v, dict):
-        for k in ("display_label", "reward_name", "name", "label", "title"):
-            if isinstance(v.get(k), str) and v[k]:
-                return v[k]
-        for x in v.values():
-            r = _find_label(x)
-            if r:
-                return r
-    elif isinstance(v, list):
-        for x in v:
-            r = _find_label(x)
-            if r:
-                return r
-    return None
-
-
 def dedupe_wins(wins: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Older versions recorded a prize twice: once when claiming it and again when opening it
     (daily chests showed up as the chest's name plus the prize). Keep one entry per prize."""
     out: List[Dict[str, Any]] = []
     for w in wins:  # newest first
+        if w.get("kind") == "daily" and w.get("name") == "level":  # 1.4 test builds: an XP prize
+            w = dict(w, name=f"XP prize ({w.get('source')})")
         twin = next((o for o in out[-6:] if abs((o.get("ts") or 0) - (w.get("ts") or 0)) < 600
                      and (o.get("name") == w.get("name")
                           or (w.get("kind") == "daily" and not w.get("image")
@@ -437,14 +421,18 @@ class Engine:
                                    BACKUP_CHEST_MARGIN if daily else BACKUP_EVENT_MARGIN):
                 continue
             try:
-                res = await self.api.claim_challenge(ch["id"])
-                prize = _find_label(res.get("data") if isinstance(res, dict) else res)
-                if prize == ch.get("name"):
-                    prize = None
-                self.event(f"Claimed {ch.get('name')}" + (f" - won {prize}" if prize else "")
-                           + ("" if self.instant() else " before it reset (left unopened for you)"),
+                await self.api.claim_challenge(ch["id"])
+                label = win_name = None
+                p = await self._chest_prize(ch["id"])
+                if p and p["kind"] == "xp":
+                    label = f"{p['xp']:,} XP" if p.get("xp") else "an XP prize"
+                    win_name = f"XP prize ({ch.get('name')})"
+                elif p and p["name"] != "Prize":
+                    label = win_name = p["name"]
+                self.event(f"Claimed {ch.get('name')}" + ("" if self.instant() else " before it reset")
+                           + (f" - won {label}" if label else ""),
                            "success", kind="reward")
-                self._win(prize or ch.get("name"), "daily", ch.get("name"), None)
+                self._win(win_name or ch.get("name"), "daily", ch.get("name"), None)
             except KickError as e:
                 self.event(f"Could not claim {ch.get('name')}: HTTP {e.status}", "warn", kind="reward")
                 if e.status not in (400, 409, 422):
@@ -455,6 +443,14 @@ class Engine:
             self.streak = await self.api.streak()
         except KickError:
             pass
+
+    async def _chest_prize(self, cid: str) -> Optional[Dict[str, Any]]:
+        """What a chest just claimed gave: Kick lists the winner on the chest itself."""
+        try:
+            self.challenges = await self.api.challenges()
+        except KickError:
+            return None
+        return next((prize_of(c, [], []) for c in self.challenges if c.get("id") == cid), None)
 
     async def _prizes(self) -> None:
         """What each chest (daily, weekly, event case) gave you last, wherever it was claimed:
@@ -504,9 +500,10 @@ class Engine:
             return
         try:
             await self.api.mark_unboxed([b["id"] for b in boxed if b.get("id")])
+            # Kick's "not seen yet" marker; the prize was already yours when it was claimed,
+            # so this isn't logged. It does fill in a recent win's picture and rarity.
             for b in boxed:
                 self._opened(b)
-            self.event("Opened " + ", ".join(b.get("display_label") or "?" for b in boxed), "success", kind="reward")
         except KickError as e:
             self.event(f"Could not open rewards: HTTP {e.status}", "warn", kind="reward")
 
@@ -824,8 +821,7 @@ class Engine:
     async def inventory(self) -> Dict[str, Any]:
         got: Dict[str, Any] = {}
         errors: Dict[str, str] = {}
-        for key, fn in (("rewards", self.api.owned_rewards), ("collectibles", self.api.collectibles),
-                        ("boxed", self.api.boxed_rewards)):
+        for key, fn in (("rewards", self.api.owned_rewards), ("collectibles", self.api.collectibles)):
             try:
                 got[key] = await fn()
             except KickError as e:
@@ -838,7 +834,7 @@ class Engine:
                 errors.pop("rewards", None)
             except KickError:
                 pass
-        out = inventory.build(got["rewards"], got["collectibles"], got["boxed"],
+        out = inventory.build(got["rewards"], got["collectibles"],
                               merge_campaigns(self.raw_campaigns, self.progress, now=0.0),
                               self.wins)
         saved = self.store.read_json("game_drops.json", [])

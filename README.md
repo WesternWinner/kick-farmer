@@ -14,13 +14,17 @@ dashboard at <http://127.0.0.1:8787/>.
   minutes is skipped for 2 hours. With nothing to farm, it watches a followed or popular stream so
   XP and the daily reward keep counting.
 - **Never miss a reward.** Finished drops and reward chests (daily, weekly, event cases) are
-  claimed and opened right away, or, if you'd rather claim them on Kick yourself, left for you
+  claimed right away, or, if you'd rather claim them on Kick yourself, left for you
   and claimed just before they'd be lost (Settings → Claiming rewards).
-- **XP tracking.** Level, XP/hour (last hour and last 24h), XP today, time to the next level,
-  and a 24h / 7d chart. History is kept in `data/xp_history.jsonl`.
+- **XP tracking.** Level, time to the next level, and daily charts of watch time and XP, split
+  into XP from watching and XP from rewards (Logs → Trends). History is kept in `data/xp_history.jsonl`.
 - **Inventory.** One searchable, sortable list of your Kick emotes, badges and skins, the
   in-game drops Kick's own inventory leaves out (Rust skins and the like), and the Kick
-  collection with what you're still missing. Items the farmer claimed are marked.
+  collection with what you're still missing.
+- **Several accounts.** Add another Kick account with the faint **+** at the top of the dashboard.
+  They farm at the same time, each with its own tab, settings, logs and inventory.
+- **Widget mode.** Move the mouse over the left panel and click the small key at the top right of
+  it to shrink the window to just that panel.
 
 ## Download and install
 
@@ -57,7 +61,7 @@ Not sure which Mac? Apple menu → **About This Mac**. "Chip: Apple M…" is App
 A droplet icon appears in the menu bar (Mac, top right) or the system tray (Windows, bottom
 right; it may be under the **^** arrow). **Green** = farming, **grey** = paused or idle,
 **amber** = waiting for you to sign in, **red** = signed out. Click it for the dashboard, pause,
-switching accounts and quitting. It starts by itself when you log in to your computer (turn that
+and quitting. It starts by itself when you log in to your computer (turn that
 off with **Open at login**). When a new version is out, the menu shows **Update available**.
 Download it and replace the old app; your sign-in and settings are kept.
 
